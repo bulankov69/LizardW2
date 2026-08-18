@@ -4,26 +4,42 @@
 #include "../../CLI/lizard_inprocess_console.h"
 
 #include <MinHook.h>
-#include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <vector>
 
 static GameRuntimeMode g_runtimeMode = GameRuntimeMode::Unknown;
 
+/// MinHook patches IAT / trampolines early; some Mono+Doorstop builds crash if we init with zero hooks.
+/// Initialized lazily on first (re)install that touches MinHook.
+static bool s_minhookInitialized = false;
+
 // Set by launcher via LIZARD_QUIET_LAUNCH=1 / true / yes (also works from Steam: cmd /c "set VAR=1 & %command%").
 static bool g_quietLaunch;
 
-static bool ReadQuietLaunchFromEnv() {
+static bool ReadTruthyEnv(const char* name) {
     char buf[16]{};
-    DWORD n = GetEnvironmentVariableA("LIZARD_QUIET_LAUNCH", buf, (DWORD)sizeof(buf));
+    DWORD n = GetEnvironmentVariableA(name, buf, (DWORD)sizeof(buf));
     if (n == 0 || n >= sizeof(buf))
         return false;
     for (char* p = buf; *p; ++p)
         *p = (char)std::tolower(static_cast<unsigned char>(*p));
     return std::strcmp(buf, "1") == 0 || std::strcmp(buf, "true") == 0 || std::strcmp(buf, "yes") == 0;
+}
+
+static bool EnsureMinHookInitialized() {
+    if (s_minhookInitialized)
+        return true;
+    MH_STATUS mh = MH_Initialize();
+    if (mh != MH_OK && mh != MH_ERROR_ALREADY_INITIALIZED) {
+        LizardSessionLogf(g_colorError, "[Hook] MH_Initialize failed: %d\n", (int)mh);
+        return false;
+    }
+    s_minhookInitialized = true;
+    return true;
 }
 
 static void TrySetBrailleConsoleFont(HANDLE hOut) {
@@ -51,10 +67,22 @@ static void TrySetBrailleConsoleFont(HANDLE hOut) {
     }
 }
 
-static void CreateConsole() {
-    AllocConsole();
-    FILE* f;
-    freopen_s(&f, "CONOUT$", "w", stdout);
+/// AllocConsole + freopen only (SEH: some Unity builds fault here instead of returning FALSE).
+static DWORD AllocConsoleAndStdoutSeh() noexcept {
+    __try {
+        if (!AllocConsole())
+            return GetLastError();
+        FILE* f = nullptr;
+        errno_t err = freopen_s(&f, "CONOUT$", "w", stdout);
+        if (err != 0)
+            return 0xA0000000u | (unsigned)(err & 0xFFFF);
+        return 0;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return 0xE0000001u;
+    }
+}
+
+static void ApplyConsoleCpFontAndHandle() {
     SetConsoleOutputCP(CP_UTF8);
     SetConsoleCP(CP_UTF8);
     g_console = GetStdHandle(STD_OUTPUT_HANDLE);
@@ -62,6 +90,45 @@ static void CreateConsole() {
         TrySetBrailleConsoleFont(g_console);
         SetConsoleTextAttribute(g_console, g_colorInfo);
     }
+    HWND cw = GetConsoleWindow();
+    if (cw) {
+        ShowWindow(cw, SW_SHOW);
+        BringWindowToTop(cw);
+    }
+}
+
+/// When the process already has a console (launcher, `-logFile -`, Steam, debug), `AllocConsole` fails with
+/// ERROR_ACCESS_DENIED — rebind stdout to the existing console instead.
+static bool RebindStdoutToProcessConsole() {
+    FILE* f = nullptr;
+    errno_t err = freopen_s(&f, "CONOUT$", "w", stdout);
+    if (err != 0) {
+        LizardSessionLogf(g_colorError, "[Console] freopen_s(CONOUT$) failed, errno=%d\n", (int)err);
+        return false;
+    }
+    ApplyConsoleCpFontAndHandle();
+    return g_console != nullptr && g_console != INVALID_HANDLE_VALUE;
+}
+
+static bool CreateConsole() {
+    if (GetConsoleWindow() != nullptr) {
+        LizardSessionLogf(g_colorInfo, "[Console] Process already has a console — rebinding stdout only.\n");
+        return RebindStdoutToProcessConsole();
+    }
+
+    DWORD seh = AllocConsoleAndStdoutSeh();
+    if (seh != 0) {
+        if (seh == ERROR_ACCESS_DENIED && RebindStdoutToProcessConsole()) {
+            LizardSessionLogf(g_colorInfo,
+                "[Console] AllocConsole returned ACCESS_DENIED — using existing process console.\n");
+            return true;
+        }
+        LizardSessionLogf(g_colorError, "[Console] AllocConsole/freopen fault: 0x%08X\n", (unsigned)seh);
+        return false;
+    }
+
+    ApplyConsoleCpFontAndHandle();
+    return true;
 }
 
 static void PrintBanner() {
@@ -72,25 +139,49 @@ static void PrintBanner() {
     LizardInProcessConsole_PrintBannerLogoToConsole();
     LizardLogf(g_colorOk, "=== LizardW2Hack ===\n");
     LizardLogf(g_colorInfo, "Author: PotJoke\n");
-    LizardLogf(g_colorWarn, "Starting in 5 seconds...\n\n");
+    LizardLogf(g_colorInfo, "Console ready.\n\n");
 }
 
-static void Init() {
-    MH_STATUS mh = MH_Initialize();
-    if (!g_quietLaunch)
-        CreateConsole();
-    if (mh != MH_OK && mh != MH_ERROR_ALREADY_INITIALIZED) {
-        LizardSessionLogf(g_colorError, "[Hook] MH_Initialize failed: %d\n", (int)mh);
+/// Optional sleep before AllocConsole (after runtime + hooks). `LIZARD_DEFER_CONSOLE_MS` milliseconds; unset = 0.
+static DWORD ReadConsoleDeferMs() {
+    char buf[32]{};
+    DWORD n = GetEnvironmentVariableA("LIZARD_DEFER_CONSOLE_MS", buf, (DWORD)sizeof(buf));
+    if (n == 0 || n >= sizeof(buf))
+        return 0;
+    unsigned long v = std::strtoul(buf, nullptr, 10);
+    if (v > 0x7FFFFFFFu)
+        return 0;
+    return (DWORD)v;
+}
+
+/// Returns false if console UI cannot be used (caller should skip Run and rely on session log).
+static bool EnsureUserConsole() {
+    if (g_quietLaunch)
+        return true;
+    if (ReadTruthyEnv("LIZARD_SKIP_CONSOLE")) {
+        LizardSessionLogf(g_colorInfo, "[Console] LIZARD_SKIP_CONSOLE set — no AllocConsole (session log only).\n");
+        return false;
     }
+    DWORD deferMs = ReadConsoleDeferMs();
+    if (deferMs > 0) {
+        LizardSessionLogf(g_colorInfo,
+            "[Console] Deferring AllocConsole by %ums (LIZARD_DEFER_CONSOLE_MS).\n",
+            (unsigned)deferMs);
+        Sleep(deferMs);
+    }
+    LizardSessionLogf(g_colorInfo, "[Console] Calling AllocConsole / rebinding stdout...\n");
+    if (!CreateConsole()) {
+        LizardSessionLogf(g_colorWarn,
+            "[Console] Failed — skipping in-process UI. Use LIZARD_QUIET_LAUNCH=1 or fix env; see LizardSession.log.\n");
+        return false;
+    }
+    LizardSessionLogf(g_colorOk, "[Console] Attached.\n");
+    return true;
 }
 
 static DWORD WINAPI ThreadMain(LPVOID /*param*/) {
-    g_quietLaunch = ReadQuietLaunchFromEnv();
-    Init();
-    PrintBanner();
+    g_quietLaunch = ReadTruthyEnv("LIZARD_QUIET_LAUNCH");
     LizardSessionLogf(g_colorInfo, "Ready to serve master!\n");
-    if (!g_quietLaunch)
-        LizardSessionLogf(g_colorWarn, "Please do NOT close console\n");
     for (int i = 0; i < 120 && g_runtimeMode == GameRuntimeMode::Unknown; ++i) {
         g_runtimeMode = DetectGameRuntimeMode();
         if (g_runtimeMode != GameRuntimeMode::Unknown) break;
@@ -114,6 +205,8 @@ static DWORD WINAPI ThreadMain(LPVOID /*param*/) {
     } else if (g_runtimeMode == GameRuntimeMode::Mono) {
         HMODULE monoMod = GetMonoModuleHandle();
         LizardSessionLogf(g_colorInfo, "[MonoResolver] module: 0x%p\n", monoMod);
+        LizardSessionLogf(g_colorInfo,
+            "[MonoResolver] Detours call mono_thread_attach per native thread (see hook_detours.cpp).\n");
     } else {
         LizardSessionLogf(g_colorWarn, "[Runtime] failed to detect runtime. Hooks will not be resolved.\n");
     }
@@ -122,6 +215,14 @@ static DWORD WINAPI ThreadMain(LPVOID /*param*/) {
     std::wstring cfgPath;
     for (int i = 0; i < kMaxHookSlots; ++i) g_hook_originals[i] = nullptr;
     auto rehookFromCurrentDefs = [&]() -> int {
+        if (defs.empty() && !s_minhookInitialized) {
+            return 0;
+        }
+        if (!EnsureMinHookInitialized()) {
+            LizardSessionLogf(g_colorError, "[Hook] MinHook unavailable — cannot (re)install hooks.\n");
+            return defs.empty() ? 0 : (int)defs.size();
+        }
+
         LizardHooks_RehookPreamble();
         for (int i = 0; i < kMaxHookSlots; ++i) g_hook_originals[i] = nullptr;
 
@@ -175,6 +276,8 @@ static DWORD WINAPI ThreadMain(LPVOID /*param*/) {
         return unresolved;
     };
 
+    bool consoleUiReady = false;
+
     if (!LoadGameHookDefinitions(defs, cfgPath)) {
         LizardSessionLogf(g_colorWarn, "[Hooks] Cannot read config: %ls\n", cfgPath.c_str());
     } else {
@@ -187,13 +290,37 @@ static DWORD WINAPI ThreadMain(LPVOID /*param*/) {
             g_hook_slots[(int)i].log_line = d.log_line;
             g_hook_slots[(int)i].return_bool = d.return_bool;
         }
-        int unresolved = rehookFromCurrentDefs();
-        for (int attempt = 0; unresolved > 0 && attempt < 40; ++attempt) {
-            Sleep(500);
-            unresolved = rehookFromCurrentDefs();
-        }
-        if (unresolved > 0) {
-            LizardSessionLogf(g_colorWarn, "[Hooks] Startup finished with %d unresolved hook(s). Press R later to retry.\n", unresolved);
+        if (!defs.empty()) {
+            int unresolved = rehookFromCurrentDefs();
+
+            // Open console before the retry loop: unresolved hooks spin up to 40×500ms and used to block
+            // EnsureUserConsole entirely — no window until the loop finished (often looks like "no console").
+            if (!g_quietLaunch) {
+                if (EnsureUserConsole()) {
+                    PrintBanner();
+                    LizardSessionLogf(g_colorWarn, "Please do NOT close the console while the game runs.\n");
+                    consoleUiReady = true;
+                } else {
+                    LizardSessionLogf(g_colorInfo,
+                        "[Console] In-process menu unavailable for now — hook retry loop continues; see LizardSession.log.\n");
+                }
+            }
+
+            if (unresolved > 0) {
+                LizardSessionLogf(g_colorInfo,
+                    "[Hooks] %d unresolved hook(s) — retrying bind every 500ms (max 40 tries). Fix or remove bad entries in LizardHooks.txt.\n",
+                    unresolved);
+            }
+
+            for (int attempt = 0; unresolved > 0 && attempt < 40; ++attempt) {
+                Sleep(500);
+                unresolved = rehookFromCurrentDefs();
+            }
+            if (unresolved > 0) {
+                LizardSessionLogf(g_colorWarn, "[Hooks] Startup finished with %d unresolved hook(s). Press R later to retry.\n", unresolved);
+            }
+        } else {
+            LizardSessionLogf(g_colorInfo, "[Hooks] Config has no entries — MinHook left idle until you add hooks or reload.\n");
         }
     }
 
@@ -201,6 +328,16 @@ static DWORD WINAPI ThreadMain(LPVOID /*param*/) {
         LizardSessionLogf(g_colorInfo,
             "[Quiet] Console UI skipped (set by LIZARD_QUIET_LAUNCH). Hooks active — see LizardSession.log.\n");
         return 0;
+    }
+
+    if (!consoleUiReady) {
+        if (!EnsureUserConsole()) {
+            LizardSessionLogf(g_colorInfo,
+                "[Console] In-process menu skipped. Edit LizardHooks.txt and restart, or clear LIZARD_SKIP_CONSOLE.\n");
+            return 0;
+        }
+        PrintBanner();
+        LizardSessionLogf(g_colorWarn, "Please do NOT close the console while the game runs.\n");
     }
 
     return LizardInProcessConsole_Run(g_runtimeMode, defs, cfgPath, rehookFromCurrentDefs);

@@ -2,11 +2,71 @@
 #include "hook_config.h"
 
 #include <MinHook.h>
+#include <mutex>
 #include <unordered_set>
-#include <vector>
 
 HookSlotRuntime g_hook_slots[kMaxHookSlots];
 void* g_hook_originals[kMaxHookSlots];
+
+// Mono JIT: the detour must use the same native ABI as the compiled method.
+// x64: Microsoft x64 CC (__fastcall in MSVC).
+// x86: Mono puts non-P/Invoke managed parameters on the stack (see mono mini-x86
+//      callconv_param_regs: NULL when !sig->pinvoke), not in ECX/EDX — use __cdecl.
+#if defined(_M_IX86)
+#define LIZARD_MONO_DETOUR_CC __cdecl
+#define LIZARD_MONO_ORIG_CC __cdecl
+#elif defined(_M_X64)
+#define LIZARD_MONO_DETOUR_CC __fastcall
+#define LIZARD_MONO_ORIG_CC __fastcall
+#else
+#define LIZARD_MONO_DETOUR_CC
+#define LIZARD_MONO_ORIG_CC
+#endif
+
+// Hooks run on arbitrary game threads; Mono requires each native thread that touches
+// the runtime / JIT code to call mono_thread_attach once (our resolver thread did,
+// callers of hooked methods often did not — frequent crash source on x86 Unity).
+#if defined(_M_IX86)
+#define LIZARD_MONO_CAPI __cdecl
+#else
+#define LIZARD_MONO_CAPI
+#endif
+
+typedef void* (LIZARD_MONO_CAPI* lizard_mono_get_root_domain_fn)();
+typedef void* (LIZARD_MONO_CAPI* lizard_mono_thread_attach_fn)(void* domain);
+
+static lizard_mono_get_root_domain_fn s_monoGetRootDomain = nullptr;
+static lizard_mono_thread_attach_fn s_monoThreadAttach = nullptr;
+static std::once_flag s_monoAttachResolveOnce;
+
+static void LizardMonoResolveAttachExportsOnce() {
+    HMODULE mod = GetMonoModuleHandle();
+    if (!mod)
+        return;
+    s_monoGetRootDomain = (lizard_mono_get_root_domain_fn)GetProcAddress(mod, "mono_get_root_domain");
+    s_monoThreadAttach = (lizard_mono_thread_attach_fn)GetProcAddress(mod, "mono_thread_attach");
+}
+
+extern "C" void LizardMonoPinExecutingThreadForDetour(void) {
+    std::call_once(s_monoAttachResolveOnce, LizardMonoResolveAttachExportsOnce);
+    if (!s_monoGetRootDomain || !s_monoThreadAttach)
+        return;
+    thread_local bool pinned = false;
+    if (pinned)
+        return;
+    void* domain = s_monoGetRootDomain();
+    if (!domain)
+        return;
+    (void)s_monoThreadAttach(domain);
+    pinned = true;
+}
+
+#if defined(_M_X64)
+extern "C" void LizardMonoX64DetourPrelude(void);
+#define LIZARD_MONO_DETOUR_PROLOG() LizardMonoX64DetourPrelude();
+#else
+#define LIZARD_MONO_DETOUR_PROLOG() LizardMonoPinExecutingThreadForDetour();
+#endif
 
 static void PrintLogLine(const HookSlotRuntime& c) {
     if (c.log_line.empty()) return;
@@ -145,60 +205,66 @@ static void* const kTable_This5[32] = {
 };
 
 #define DEF_MONO_0(N) \
-    static bool __stdcall Detour_Mono0_##N() { \
+    static bool LIZARD_MONO_DETOUR_CC Detour_Mono0_##N() { \
+        LIZARD_MONO_DETOUR_PROLOG() \
         const auto& c = g_hook_slots[N]; \
         if (!c.enabled && g_hook_originals[N]) { \
-            return ((bool(__fastcall*)())g_hook_originals[N])(); \
+            return ((bool(LIZARD_MONO_ORIG_CC*)())g_hook_originals[N])(); \
         } \
         PrintLogLine(c); \
         return c.return_bool; \
     }
 
 #define DEF_MONO_1(N) \
-    static bool __stdcall Detour_Mono1_##N(DWORD* a1) { \
+    static bool LIZARD_MONO_DETOUR_CC Detour_Mono1_##N(DWORD* a1) { \
+        LIZARD_MONO_DETOUR_PROLOG() \
         const auto& c = g_hook_slots[N]; \
         if (!c.enabled && g_hook_originals[N]) { \
-            return ((bool(__fastcall*)(DWORD*))g_hook_originals[N])(a1); \
+            return ((bool(LIZARD_MONO_ORIG_CC*)(DWORD*))g_hook_originals[N])(a1); \
         } \
         PrintLogLine(c); \
         return c.return_bool; \
     }
 
 #define DEF_MONO_2(N) \
-    static bool __stdcall Detour_Mono2_##N(DWORD* a1, DWORD* a2) { \
+    static bool LIZARD_MONO_DETOUR_CC Detour_Mono2_##N(DWORD* a1, DWORD* a2) { \
+        LIZARD_MONO_DETOUR_PROLOG() \
         const auto& c = g_hook_slots[N]; \
         if (!c.enabled && g_hook_originals[N]) { \
-            return ((bool(__fastcall*)(DWORD*, DWORD*))g_hook_originals[N])(a1, a2); \
+            return ((bool(LIZARD_MONO_ORIG_CC*)(DWORD*, DWORD*))g_hook_originals[N])(a1, a2); \
         } \
         PrintLogLine(c); \
         return c.return_bool; \
     }
 
 #define DEF_MONO_3(N) \
-    static bool __stdcall Detour_Mono3_##N(DWORD* a1, DWORD* a2, DWORD* a3) { \
+    static bool LIZARD_MONO_DETOUR_CC Detour_Mono3_##N(DWORD* a1, DWORD* a2, DWORD* a3) { \
+        LIZARD_MONO_DETOUR_PROLOG() \
         const auto& c = g_hook_slots[N]; \
         if (!c.enabled && g_hook_originals[N]) { \
-            return ((bool(__fastcall*)(DWORD*, DWORD*, DWORD*))g_hook_originals[N])(a1, a2, a3); \
+            return ((bool(LIZARD_MONO_ORIG_CC*)(DWORD*, DWORD*, DWORD*))g_hook_originals[N])(a1, a2, a3); \
         } \
         PrintLogLine(c); \
         return c.return_bool; \
     }
 
 #define DEF_MONO_4(N) \
-    static bool __stdcall Detour_Mono4_##N(DWORD* a1, DWORD* a2, DWORD* a3, DWORD* a4) { \
+    static bool LIZARD_MONO_DETOUR_CC Detour_Mono4_##N(DWORD* a1, DWORD* a2, DWORD* a3, DWORD* a4) { \
+        LIZARD_MONO_DETOUR_PROLOG() \
         const auto& c = g_hook_slots[N]; \
         if (!c.enabled && g_hook_originals[N]) { \
-            return ((bool(__fastcall*)(DWORD*, DWORD*, DWORD*, DWORD*))g_hook_originals[N])(a1, a2, a3, a4); \
+            return ((bool(LIZARD_MONO_ORIG_CC*)(DWORD*, DWORD*, DWORD*, DWORD*))g_hook_originals[N])(a1, a2, a3, a4); \
         } \
         PrintLogLine(c); \
         return c.return_bool; \
     }
 
 #define DEF_MONO_5(N) \
-    static bool __stdcall Detour_Mono5_##N(DWORD* a1, DWORD* a2, DWORD* a3, DWORD* a4, DWORD* a5) { \
+    static bool LIZARD_MONO_DETOUR_CC Detour_Mono5_##N(DWORD* a1, DWORD* a2, DWORD* a3, DWORD* a4, DWORD* a5) { \
+        LIZARD_MONO_DETOUR_PROLOG() \
         const auto& c = g_hook_slots[N]; \
         if (!c.enabled && g_hook_originals[N]) { \
-            return ((bool(__fastcall*)(DWORD*, DWORD*, DWORD*, DWORD*, DWORD*))g_hook_originals[N])(a1, a2, a3, a4, a5); \
+            return ((bool(LIZARD_MONO_ORIG_CC*)(DWORD*, DWORD*, DWORD*, DWORD*, DWORD*))g_hook_originals[N])(a1, a2, a3, a4, a5); \
         } \
         PrintLogLine(c); \
         return c.return_bool; \
@@ -318,10 +384,14 @@ static std::unordered_set<uintptr_t> g_hookedTargets;
 
 void LizardHooks_RehookPreamble() {
     MH_DisableHook(MH_ALL_HOOKS);
-    std::vector<uintptr_t> targets(g_hookedTargets.begin(), g_hookedTargets.end());
-    for (uintptr_t targetAddr : targets) {
-        MH_RemoveHook(reinterpret_cast<LPVOID>(targetAddr));
+    uintptr_t addrs[kMaxHookSlots];
+    size_t n = 0;
+    for (uintptr_t a : g_hookedTargets) {
+        if (n < (size_t)kMaxHookSlots)
+            addrs[n++] = a;
     }
+    for (size_t i = 0; i < n; ++i)
+        MH_RemoveHook(reinterpret_cast<LPVOID>(addrs[i]));
     g_hookedTargets.clear();
 }
 
@@ -339,7 +409,15 @@ bool CreateHookWithResolvedOffset(const char* hookName, uintptr_t offset, void* 
     LPVOID target = reinterpret_cast<LPVOID>(offset);
     MH_STATUS status = MH_CreateHook(target, detour, reinterpret_cast<LPVOID*>(original));
     if (status != MH_OK) {
-        LizardSessionLogf(g_colorError, "[Hook] Failed %s: address=0x%p, MH_STATUS=%d\n", hookName, (void*)offset, (int)status);
+        const char* statusName = MH_StatusToString(status);
+        LizardSessionLogf(g_colorError, "[Hook] Failed %s: address=0x%p, MH_STATUS=%d (%s)\n",
+            hookName, (void*)offset, (int)status, statusName ? statusName : "?");
+        if (status == MH_ERROR_MEMORY_ALLOC) {
+            LizardSessionLogf(g_colorWarn,
+                "[Hook] Hint: MH_ERROR_MEMORY_ALLOC often means MinHook could not allocate a trampoline in range of "
+                "the target (common on x64 with Mono JIT code at very high addresses). Native MinHook limits apply; "
+                "try fewer hooks or a different hook engine for those methods.\n");
+        }
         return false;
     }
 

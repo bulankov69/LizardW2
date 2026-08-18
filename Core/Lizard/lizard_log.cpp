@@ -72,14 +72,16 @@ static void SessionAppendLinesFromBuffer(const char* buf, bool echoStdout, const
         AppendSessionFileRaw(full.c_str(), full.size());
         AppendSessionFileRaw("\n", 1);
 
-        if (echoStdout) {
-            if (echoColor && g_console && g_console != INVALID_HANDLE_VALUE) {
+        // Never write to FILE* stdout before we own a console: Unity/Win32 GUI builds often have
+        // stdout closed or invalid — fputs/fflush here caused process crashes during early bootstrap.
+        if (echoStdout && g_console && g_console != INVALID_HANDLE_VALUE) {
+            if (echoColor) {
                 SetConsoleTextAttribute(g_console, *echoColor);
             }
             fputs(full.c_str(), stdout);
             fputc('\n', stdout);
             fflush(stdout);
-            if (echoColor && g_console && g_console != INVALID_HANDLE_VALUE) {
+            if (echoColor) {
                 SetConsoleTextAttribute(g_console, g_colorInfo);
             }
         }
@@ -87,6 +89,12 @@ static void SessionAppendLinesFromBuffer(const char* buf, bool echoStdout, const
         if (!nl) break;
         p = nl + 1;
     }
+}
+
+static void AppendSessionVfmt(const WORD* echoColor, const char* fmt, va_list ap) {
+    char buf[16384];
+    vsnprintf(buf, sizeof(buf), fmt, ap);
+    SessionAppendLinesFromBuffer(buf, true, echoColor);
 }
 
 void LizardGetLogSnapshot(std::vector<std::string>& out) {
@@ -100,28 +108,28 @@ void LizardLogf(WORD color, const char* fmt, ...) {
     va_start(ap, fmt);
     vsnprintf(buf, sizeof(buf), fmt, ap);
     va_end(ap);
-    if (g_console && g_console != INVALID_HANDLE_VALUE) SetConsoleTextAttribute(g_console, color);
+    if (!g_console || g_console == INVALID_HANDLE_VALUE) {
+        SessionAppendLinesFromBuffer(buf, false, nullptr);
+        return;
+    }
+    SetConsoleTextAttribute(g_console, color);
     fputs(buf, stdout);
     fflush(stdout);
-    if (g_console && g_console != INVALID_HANDLE_VALUE) SetConsoleTextAttribute(g_console, g_colorInfo);
+    SetConsoleTextAttribute(g_console, g_colorInfo);
 }
 
 void LizardSessionLogf(WORD color, const char* fmt, ...) {
-    char buf[16384];
     va_list ap;
     va_start(ap, fmt);
-    vsnprintf(buf, sizeof(buf), fmt, ap);
+    AppendSessionVfmt(&color, fmt, ap);
     va_end(ap);
-    SessionAppendLinesFromBuffer(buf, true, &color);
 }
 
 void LizardResolverLogf(const char* fmt, ...) {
-    char buf[16384];
     va_list ap;
     va_start(ap, fmt);
-    vsnprintf(buf, sizeof(buf), fmt, ap);
+    AppendSessionVfmt(nullptr, fmt, ap);
     va_end(ap);
-    SessionAppendLinesFromBuffer(buf, true, nullptr);
 }
 
 void LizardLogRawUtf8(const char* utf8) {

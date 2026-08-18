@@ -197,7 +197,9 @@ function Invoke-LizardPlatformArtifacts {
         [Parameter(Mandatory)][string]$MsbuildExe,
         [Parameter(Mandatory)][hashtable]$CoreClrInfo,
         [Parameter(Mandatory)][string]$ManagedDll,
+        [Parameter(Mandatory)][string]$ManagedMonoDll,
         [Parameter(Mandatory)][string]$DoorstopCfgTemplate,
+        [Parameter(Mandatory)][string]$DoorstopMonoCfgTemplate,
         [Parameter(Mandatory)][string]$WinHttpSrc
     )
 
@@ -227,7 +229,9 @@ function Invoke-LizardPlatformArtifacts {
     Copy-Item $nativeDll -Destination (Join-Path $OutReleaseDir "Lizard.dll") -Force
     Copy-Item $bridgeDll -Destination (Join-Path $OutReleaseDir "LizardMetadataBridge.dll") -Force
     Copy-Item $ManagedDll -Destination (Join-Path $OutReleaseDir "Doorstop.dll") -Force
+    Copy-Item $ManagedMonoDll -Destination (Join-Path $OutReleaseDir "Doorstop.Mono.dll") -Force
     Copy-Item $DoorstopCfgTemplate -Destination (Join-Path $OutReleaseDir "doorstop_config.ini") -Force
+    Copy-Item $DoorstopMonoCfgTemplate -Destination (Join-Path $OutReleaseDir "doorstop_config.mono.ini") -Force
 
     Copy-Item $WinHttpSrc -Destination (Join-Path $OutReleaseDir "winhttp.dll") -Force
     Write-Host "==> Copied winhttp.dll from: $WinHttpSrc"
@@ -241,6 +245,7 @@ $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $slnPath = Join-Path $root "Lizard.sln"
 $bootstrapProj = Join-Path $root "Core\DoorstopBootstrap\DoorstopBootstrap.csproj"
 $doorstopCfg = Join-Path $root "Core\DoorstopBootstrap\doorstop_config.ini"
+$doorstopMonoCfg = Join-Path $root "Core\DoorstopBootstrap\doorstop_config.mono.ini"
 
 if (-not (Test-Path $slnPath)) {
     throw "Solution not found: $slnPath"
@@ -250,6 +255,9 @@ if (-not (Test-Path $bootstrapProj)) {
 }
 if (-not (Test-Path $doorstopCfg)) {
     throw "Doorstop config not found: $doorstopCfg"
+}
+if (-not (Test-Path $doorstopMonoCfg)) {
+    throw "Doorstop Mono config not found: $doorstopMonoCfg"
 }
 
 $msbuild = Resolve-MSBuild
@@ -261,8 +269,12 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 $managedDll = Join-Path $root "Core\DoorstopBootstrap\bin\$Configuration\net6.0\Doorstop.dll"
+$managedMonoDll = Join-Path $root "Core\DoorstopBootstrap\bin\$Configuration\netstandard2.0\Doorstop.dll"
 if (-not (Test-Path $managedDll)) {
     throw "Managed output not found: $managedDll"
+}
+if (-not (Test-Path $managedMonoDll)) {
+    throw "Managed Mono (netstandard2.0) output not found: $managedMonoDll"
 }
 
 $targets = @()
@@ -287,7 +299,9 @@ foreach ($t in $targets) {
             -MsbuildExe $msbuild `
             -CoreClrInfo $core `
             -ManagedDll $managedDll `
+            -ManagedMonoDll $managedMonoDll `
             -DoorstopCfgTemplate $doorstopCfg `
+            -DoorstopMonoCfgTemplate $doorstopMonoCfg `
             -WinHttpSrc $wh
         Write-Host "==> x64 artifacts: $outDir"
     } else {
@@ -304,7 +318,9 @@ foreach ($t in $targets) {
             -MsbuildExe $msbuild `
             -CoreClrInfo $core86 `
             -ManagedDll $managedDll `
+            -ManagedMonoDll $managedMonoDll `
             -DoorstopCfgTemplate $doorstopCfg `
+            -DoorstopMonoCfgTemplate $doorstopMonoCfg `
             -WinHttpSrc $wh86
         Write-Host "==> x86 artifacts: $outDir86"
     }

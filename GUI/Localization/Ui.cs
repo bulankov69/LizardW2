@@ -555,8 +555,8 @@ public static class Ui
             "Ошибка установки"),
 
         ["Msg.UninstallConfirm"] = (
-            "Remove Lizard.dll, Doorstop.dll, winhttp.dll and doorstop_config.ini from the game folder?",
-            "Удалить Lizard.dll, Doorstop.dll, winhttp.dll и doorstop_config.ini из каталога игры?"),
+            "Remove Lizard files (Lizard.dll, LizardMetadataBridge.dll, Doorstop.dll, Doorstop.Mono.dll, winhttp.dll, doorstop_config.ini) from the game folder?",
+            "Удалить файлы Lizard (Lizard.dll, LizardMetadataBridge.dll, Doorstop.dll, Doorstop.Mono.dll, winhttp.dll, doorstop_config.ini) из каталога игры?"),
 
         ["Msg.UninstallTitle"] = (
             "Confirm",

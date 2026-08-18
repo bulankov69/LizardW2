@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -11,24 +12,26 @@ public static class Entrypoint
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern nint LoadLibraryW(string lpLibFileName);
 
-    private static string LogPath => Path.Combine(AppContext.BaseDirectory, "LizardBootstrap.log");
-
-    private static void Log(string message)
+    private static string ProcessExecutablePath()
     {
+#if NET6_0_OR_GREATER
+        return Environment.ProcessPath ?? string.Empty;
+#else
         try
         {
-            File.AppendAllText(LogPath, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {message}{Environment.NewLine}");
+            return Process.GetCurrentProcess().MainModule?.FileName ?? string.Empty;
         }
         catch
         {
-            // best-effort logging
+            return string.Empty;
         }
+#endif
     }
 
     private static IEnumerable<string> CandidateDllPaths()
     {
         string baseDir = AppContext.BaseDirectory;
-        string exeDir = Path.GetDirectoryName(Environment.ProcessPath ?? string.Empty) ?? baseDir;
+        string exeDir = Path.GetDirectoryName(ProcessExecutablePath()) ?? baseDir;
         string asmDir = Path.GetDirectoryName(typeof(Entrypoint).Assembly.Location) ?? baseDir;
         yield return Path.Combine(baseDir, "Lizard.dll");
         yield return Path.Combine(exeDir, "Lizard.dll");
@@ -40,40 +43,22 @@ public static class Entrypoint
         if (Interlocked.Exchange(ref _once, 1) != 0)
             return;
 
-        Log("Bootstrap entered.");
-
         foreach (string dll in CandidateDllPaths())
         {
             try
             {
                 if (!File.Exists(dll))
-                {
-                    Log($"Not found: {dll}");
                     continue;
-                }
 
-                if (NativeLibrary.TryLoad(dll, out nint h1) && h1 != 0)
-                {
-                    Log($"Loaded via NativeLibrary: {dll}, handle=0x{h1:X}");
+                nint h = LoadLibraryW(dll);
+                if (h != 0)
                     return;
-                }
-
-                nint h2 = LoadLibraryW(dll);
-                if (h2 != 0)
-                {
-                    Log($"Loaded via LoadLibraryW: {dll}, handle=0x{h2:X}");
-                    return;
-                }
-
-                Log($"LoadLibraryW failed: {dll}, win32={Marshal.GetLastWin32Error()}");
             }
-            catch (Exception ex)
+            catch
             {
-                Log($"Exception while loading {dll}: {ex.GetType().Name}: {ex.Message}");
+                // ignore; try next candidate path
             }
         }
-
-        Log("Bootstrap finished without loading Lizard.dll");
     }
 
     public static void Start() => Bootstrap();

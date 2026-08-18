@@ -5,12 +5,24 @@ namespace LizardLauncher.Services;
 
 public sealed class LizardInstallService
 {
-    private static readonly string[] PayloadFiles =
+    public const string Il2CppDoorstopDll = "Doorstop.dll";
+    public const string MonoDoorstopDll = "Doorstop.Mono.dll";
+
+    private static readonly string[] SharedPayloadNames =
     {
         "Lizard.dll",
-        "Doorstop.dll",
-        "doorstop_config.ini",
+        "LizardMetadataBridge.dll",
         "winhttp.dll"
+    };
+
+    private static readonly string[] UninstallFileNames =
+    {
+        "Lizard.dll",
+        "LizardMetadataBridge.dll",
+        "winhttp.dll",
+        "doorstop_config.ini",
+        Il2CppDoorstopDll,
+        MonoDoorstopDll,
     };
 
     public PayloadLayout.ResolvedPayload Payload { get; }
@@ -35,6 +47,23 @@ public sealed class LizardInstallService
     public string? GetNativePayloadFolderForLauncherProcess() =>
         Environment.Is64BitProcess ? Payload.X64Dir : Payload.X86Dir;
 
+    private static IEnumerable<(string SrcName, string DestName)> CopyPlan(GameScriptingKind scripting)
+    {
+        foreach (var name in SharedPayloadNames)
+            yield return (name, name);
+
+        if (scripting == GameScriptingKind.Mono)
+        {
+            yield return (MonoDoorstopDll, MonoDoorstopDll);
+            yield return ("doorstop_config.mono.ini", "doorstop_config.ini");
+        }
+        else
+        {
+            yield return (Il2CppDoorstopDll, Il2CppDoorstopDll);
+            yield return ("doorstop_config.ini", "doorstop_config.ini");
+        }
+    }
+
     public bool CanInstall(GameCandidate game, out string? error)
     {
         error = null;
@@ -45,17 +74,30 @@ public sealed class LizardInstallService
             return false;
         }
 
-        foreach (var name in PayloadFiles)
+        foreach (var (srcName, _) in CopyPlan(game.ScriptingKind))
         {
-            var path = Path.Combine(src, name);
+            var path = Path.Combine(src, srcName);
             if (!File.Exists(path))
             {
-                error = Ui.Format("Err.MissingPayloadFile", name);
+                error = Ui.Format("Err.MissingPayloadFile", srcName);
                 return false;
             }
         }
 
         return true;
+    }
+
+    private static void TryDeleteFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+        catch
+        {
+            // best-effort
+        }
     }
 
     public void Install(GameCandidate game, string? hooksExamplePath, bool copyHooksIfMissing)
@@ -64,10 +106,16 @@ public sealed class LizardInstallService
             throw new InvalidOperationException(err);
 
         var src = GetSourceFolderForGame(game)!;
-        foreach (var name in PayloadFiles)
+
+        if (game.ScriptingKind == GameScriptingKind.Mono)
+            TryDeleteFile(Path.Combine(game.GameRoot, Il2CppDoorstopDll));
+        else
+            TryDeleteFile(Path.Combine(game.GameRoot, MonoDoorstopDll));
+
+        foreach (var (srcName, destName) in CopyPlan(game.ScriptingKind))
         {
-            var from = Path.Combine(src, name);
-            var to = Path.Combine(game.GameRoot, name);
+            var from = Path.Combine(src, srcName);
+            var to = Path.Combine(game.GameRoot, destName);
             File.Copy(from, to, overwrite: true);
         }
 
@@ -81,30 +129,16 @@ public sealed class LizardInstallService
 
     public void Uninstall(GameCandidate game, bool removeHooks)
     {
-        foreach (var name in PayloadFiles)
+        foreach (var name in UninstallFileNames)
         {
             var path = Path.Combine(game.GameRoot, name);
-            if (File.Exists(path))
-            {
-                try
-                {
-                    File.Delete(path);
-                }
-                catch { }
-            }
+            TryDeleteFile(path);
         }
 
         if (removeHooks)
         {
             var hooks = Path.Combine(game.GameRoot, "LizardHooks.txt");
-            if (File.Exists(hooks))
-            {
-                try
-                {
-                    File.Delete(hooks);
-                }
-                catch { }
-            }
+            TryDeleteFile(hooks);
         }
     }
 }
