@@ -300,7 +300,7 @@ public partial class GameListView : System.Windows.Controls.UserControl
 
     private void GamesContextMenu_Opened(object sender, RoutedEventArgs e)
     {
-        if (sender is not ContextMenu cm)
+        if (sender is not System.Windows.Controls.ContextMenu cm)
             return;
 
         var hit = Mouse.DirectlyOver as DependencyObject;

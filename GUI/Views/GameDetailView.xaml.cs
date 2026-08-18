@@ -474,7 +474,7 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
 
     private void ExplorerHit_ContextMenu_Opened(object sender, RoutedEventArgs e)
     {
-        if (sender is not ContextMenu cm)
+        if (sender is not System.Windows.Controls.ContextMenu cm)
             return;
         var row = (cm.PlacementTarget as FrameworkElement)?.DataContext as ExplorerHitRowViewModel;
         foreach (var o in cm.Items)

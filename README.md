@@ -264,7 +264,7 @@ flowchart TB
 
 - Windows, **PowerShell**.
 - **Visual Studio** (или Build Tools) с рабочим **MSBuild** и набором для C++ (нативные проекты).
-- **.NET SDK** с установленным **.NET 6** (скрипт собирает Doorstop-bootstrap и подставляет пути к CoreCLR в `doorstop_config.ini` для IL2CPP).
+- **.NET SDK 10** с установленным **.NET 10 runtime** (x64 и x86 для IL2CPP; скрипт собирает Doorstop-bootstrap и подставляет пути к CoreCLR в `doorstop_config.ini`).
 
 **Команда**
 

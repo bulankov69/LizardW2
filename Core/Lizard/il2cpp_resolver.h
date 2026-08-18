@@ -837,6 +837,16 @@ static int32_t ComputeMaxMetadataTypeIndex(
             if (ti > maxIdx) maxIdx = ti;
         }
     }
+    const size_t fsz = sizeof(Il2CppFieldDefinitionV24);
+    if (header.fieldsCount > 0 && fsz > 0) {
+        const int32_t nfield = header.fieldsCount / (int32_t)fsz;
+        for (int32_t fi = 0; fi < nfield; ++fi) {
+            const uint8_t* fd = GetFieldDefAt(metadata, header, fi);
+            if (!fd) continue;
+            const int32_t ti = FieldDefTypeIndex(fd);
+            if (ti > maxIdx) maxIdx = ti;
+        }
+    }
     return maxIdx;
 }
 
@@ -906,10 +916,13 @@ static void ResolveMetadataIl2CppTypesTable(
         }
     }
 
-    // Previously (typeDefCount/48) was too strict on large games — the table was rejected
-    // and every return type became "?" in the Explorer. Slightly looser bar still
-    // filters random header offsets but accepts more real metadata blobs.
-    const int minWant = (std::max)(5, typeDefCount / 80);
+    // ScoreIl2CppTypesTableCandidate samples typeDefs with a stride, so score scale is
+    // bounded mostly by sample count (usually ~64), not by total typeDefCount.
+    // If we tie the threshold to full typeDefCount, large games reject valid tables
+    // and explorer return types degrade to "?".
+    const int sampleStep = typeDefCount > 128 ? (typeDefCount / 64) : 1;
+    const int sampleCount = sampleStep > 0 ? ((typeDefCount + sampleStep - 1) / sampleStep) : typeDefCount;
+    const int minWant = (std::max)(5, sampleCount / 4);
     if (bestScore >= minWant && bestOff != 0) {
         outTableOff = bestOff;
         outNumTypes = numTypes;

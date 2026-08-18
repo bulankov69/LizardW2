@@ -79,7 +79,7 @@ function Resolve-CoreClrUnderRoot {
     }
 
     $runtimeDirs = Get-ChildItem -Path $RuntimeRoot -Directory -ErrorAction SilentlyContinue | Where-Object {
-        $_.Name -like "6.*"
+        $_.Name -like "10.*"
     } | Sort-Object { [version]$_.Name } -Descending
 
     if (-not $runtimeDirs -or $runtimeDirs.Count -eq 0) {
@@ -114,7 +114,7 @@ function Resolve-CoreClr64 {
     $runtimeRoot = Join-Path $env:ProgramFiles "dotnet\shared\Microsoft.NETCore.App"
     $r = Resolve-CoreClrUnderRoot -RuntimeRoot $runtimeRoot
     if (-not $r) {
-        throw "Cannot auto-detect x64 CoreCLR: install .NET 6+ runtime (x64) or pass -CoreClrPath and -CorlibDir."
+        throw "Cannot auto-detect x64 CoreCLR: install .NET 10 runtime (x64) or pass -CoreClrPath and -CorlibDir."
     }
     return $r
 }
@@ -144,7 +144,7 @@ function Resolve-CoreClr86 {
 Cannot auto-detect x86 CoreCLR under:
   $runtimeRoot
 
-Install the x86 .NET 6 runtime (Windows Desktop or ASP.NET bundle includes it), or pass -CoreClrPathX86 and -CorlibDirX86.
+Install the x86 .NET 10 runtime (Windows Desktop or ASP.NET bundle includes it), or pass -CoreClrPathX86 and -CorlibDirX86.
 "@
     }
     return $r
@@ -274,7 +274,7 @@ if ($LASTEXITCODE -ne 0) {
     throw "DoorstopBootstrap build failed with exit code $LASTEXITCODE"
 }
 
-$managedDll = Join-Path $root "Core\DoorstopBootstrap\bin\$Configuration\net6.0\Doorstop.dll"
+$managedDll = Join-Path $root "Core\DoorstopBootstrap\bin\$Configuration\net10.0\Doorstop.dll"
 $managedMonoDll = Join-Path $root "Core\DoorstopBootstrap\bin\$Configuration\netstandard2.0\Doorstop.dll"
 if (-not (Test-Path $managedDll)) {
     throw "Managed output not found: $managedDll"

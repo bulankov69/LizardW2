@@ -14,7 +14,7 @@ public static class Entrypoint
 
     private static string ProcessExecutablePath()
     {
-#if NET6_0_OR_GREATER
+#if !NETSTANDARD2_0
         return Environment.ProcessPath ?? string.Empty;
 #else
         try
