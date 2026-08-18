@@ -67,26 +67,28 @@
                     </Border>
                 </WrapPanel>
 
-                <WrapPanel Grid.Row="3"
-                           Margin="0,16,-8,0"
-                           Orientation="Horizontal"
-                           HorizontalAlignment="Left">
+                <UniformGrid Grid.Row="3"
+                             Margin="0,16,0,0"
+                             Columns="2"
+                             Rows="1">
                     <Button x:Name="LaunchGameButton"
-                            Margin="0,0,14,12"
-                            MinWidth="260"
+                            Margin="0,0,8,12"
+                            MinWidth="0"
+                            HorizontalAlignment="Stretch"
                             VerticalAlignment="Bottom"
                             Click="LaunchGame_Click"
                             Style="{StaticResource Ui.Button.LaunchHero}" />
                     <Button x:Name="HeroModButton"
-                            Margin="0,0,14,12"
+                            Margin="8,0,0,12"
+                            MinWidth="0"
+                            HorizontalAlignment="Stretch"
                             VerticalAlignment="Bottom"
                             MinHeight="54"
-                            MinWidth="200"
-                            Padding="26,14"
+                            Padding="22,14"
                             FontSize="15"
                             FontWeight="SemiBold"
                             Click="HeroModButton_Click" />
-                </WrapPanel>
+                </UniformGrid>
             </Grid>
         </Border>
 
@@ -97,78 +99,76 @@
                 Margin="0">
             <TabControl x:Name="DetailTabs"
                         Style="{StaticResource Ui.TabControl.Top}"
-                        Margin="10,6,10,8">
+                        Margin="10,6,10,8"
+                        VerticalContentAlignment="Stretch">
                 <TabControl.Resources>
-                    <Style TargetType="TabItem" BasedOn="{StaticResource Ui.TabItem.TopLine}" />
+                    <Style TargetType="TabItem"
+                           BasedOn="{StaticResource Ui.TabItem.TopLine}">
+                        <Setter Property="VerticalContentAlignment"
+                                Value="Stretch" />
+                    </Style>
                 </TabControl.Resources>
 
                 <TabItem x:Name="InfoTab">
                     <ScrollViewer Padding="0,10,4,8"
                                   VerticalScrollBarVisibility="Auto"
                                   HorizontalScrollBarVisibility="Disabled">
-                        <Grid Margin="0,0,4,0">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" MinWidth="240" />
-                                <ColumnDefinition Width="20" />
-                                <ColumnDefinition Width="*" MinWidth="240" />
-                            </Grid.ColumnDefinitions>
-
-                            <StackPanel Grid.Column="0">
-                                <DockPanel LastChildFill="False" Margin="0,0,0,8">
-                                    <TextBlock x:Name="SummaryPathLabel"
-                                               DockPanel.Dock="Left"
-                                               Style="{StaticResource Ui.Text.Caption}"
-                                               VerticalAlignment="Center"
-                                               Margin="0,0,10,0" />
-                                    <Button x:Name="CopyPathButton"
-                                            DockPanel.Dock="Right"
-                                            Click="CopyPath_Click"
-                                            Style="{StaticResource Ui.Button.Secondary}"
-                                            MinWidth="120"
-                                            Padding="11,7"
-                                            FontSize="12" />
-                                </DockPanel>
-                                <TextBox x:Name="SummaryPathBox"
-                                         Style="{StaticResource Ui.Field.ReadOnly}"
-                                         TextWrapping="Wrap"
-                                         MinHeight="52"
-                                         VerticalScrollBarVisibility="Auto"
-                                         Margin="0,0,0,16" />
-
-                                <TextBlock x:Name="SummaryExeLabel"
+                        <StackPanel Margin="0,0,4,0">
+                            <DockPanel LastChildFill="False" Margin="0,0,0,8">
+                                <Button x:Name="CopyPathButton"
+                                        DockPanel.Dock="Right"
+                                        Click="CopyPath_Click"
+                                        Style="{StaticResource Ui.Button.Secondary}"
+                                        MinWidth="0"
+                                        Padding="14,9"
+                                        FontSize="12" />
+                                <TextBlock x:Name="SummaryPathLabel"
                                            Style="{StaticResource Ui.Text.Caption}"
-                                           Margin="0,0,0,6" />
-                                <TextBox x:Name="SummaryExeBox"
-                                         Style="{StaticResource Ui.Field.ReadOnly}"
-                                         TextWrapping="Wrap"
-                                         MinHeight="40"
-                                         VerticalScrollBarVisibility="Auto" />
-                            </StackPanel>
+                                           VerticalAlignment="Center"
+                                           TextWrapping="Wrap"
+                                           Margin="0,0,10,0" />
+                            </DockPanel>
+                            <TextBox x:Name="SummaryPathBox"
+                                     Style="{StaticResource Ui.Field.ReadOnly}"
+                                     TextWrapping="Wrap"
+                                     MinHeight="52"
+                                     VerticalScrollBarVisibility="Auto"
+                                     Margin="0,0,0,16" />
 
-                            <StackPanel Grid.Column="2">
-                                <TextBlock x:Name="SummaryCompatLabel"
-                                           Style="{StaticResource Ui.Text.Caption}"
-                                           Margin="0,0,0,8" />
-                                <TextBox x:Name="SummaryCompatBox"
-                                         Style="{StaticResource Ui.Field.ReadOnly}"
-                                         TextWrapping="Wrap"
-                                         MinHeight="140"
-                                         Margin="0,0,0,16"
-                                         VerticalScrollBarVisibility="Auto" />
+                            <TextBlock x:Name="SummaryExeLabel"
+                                       Style="{StaticResource Ui.Text.Caption}"
+                                       Margin="0,0,0,6" />
+                            <TextBox x:Name="SummaryExeBox"
+                                     Style="{StaticResource Ui.Field.ReadOnly}"
+                                     TextWrapping="Wrap"
+                                     MinHeight="44"
+                                     VerticalScrollBarVisibility="Auto"
+                                     Margin="0,0,0,16" />
 
-                                <CheckBox x:Name="CopyHooksCheck"
-                                          Style="{StaticResource Ui.CheckBox}"
-                                          Margin="0,0,0,8" />
-                                <CheckBox x:Name="RemoveHooksCheck"
-                                          Style="{StaticResource Ui.CheckBox}" />
-                            </StackPanel>
-                        </Grid>
+                            <TextBlock x:Name="SummaryCompatLabel"
+                                       Style="{StaticResource Ui.Text.Caption}"
+                                       Margin="0,0,0,8" />
+                            <TextBox x:Name="SummaryCompatBox"
+                                     Style="{StaticResource Ui.Field.ReadOnly}"
+                                     TextWrapping="Wrap"
+                                     MinHeight="120"
+                                     Margin="0,0,0,16"
+                                     VerticalScrollBarVisibility="Auto" />
+
+                            <CheckBox x:Name="CopyHooksCheck"
+                                      Style="{StaticResource Ui.CheckBox}"
+                                      Margin="0,0,0,8" />
+                            <CheckBox x:Name="RemoveHooksCheck"
+                                      Style="{StaticResource Ui.CheckBox}" />
+                        </StackPanel>
                     </ScrollViewer>
                 </TabItem>
 
                 <TabItem x:Name="ConfigTab">
-                    <Grid Margin="2,10,2,10">
+                    <Grid Margin="2,10,2,10"
+                          VerticalAlignment="Stretch">
                         <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" MinHeight="180" />
@@ -191,17 +191,157 @@
                                    Grid.Row="1"
                                    Style="{StaticResource Ui.Text.Caption}"
                                    TextWrapping="Wrap"
-                                   Margin="0,0,0,8" />
-                        <TextBox x:Name="ConfigEditorBox"
-                                 Grid.Row="2"
-                                 Style="{StaticResource Ui.Field}"
-                                 AcceptsReturn="True"
-                                 AcceptsTab="True"
-                                 VerticalScrollBarVisibility="Auto"
-                                 HorizontalScrollBarVisibility="Auto"
-                                 FontFamily="Cascadia Mono,Consolas"
-                                 FontSize="12"
-                                 TextWrapping="Wrap" />
+                                   Margin="0,0,0,6" />
+                        <CheckBox x:Name="ConfigRawModeCheck"
+                                  Grid.Row="2"
+                                  Style="{StaticResource Ui.CheckBox}"
+                                  Margin="0,0,0,8"
+                                  Checked="ConfigRawModeCheck_OnCheckedChanged"
+                                  Unchecked="ConfigRawModeCheck_OnCheckedChanged" />
+                        <!-- Plain-text редактор и визуальный режим делят строку -->
+                        <Grid Grid.Row="3"
+                              VerticalAlignment="Stretch"
+                              MinHeight="200">
+                            <Grid x:Name="HooksVisualPanel"
+                                  VerticalAlignment="Stretch">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"
+                                                      MinWidth="136"
+                                                      MaxWidth="340" />
+                                    <ColumnDefinition Width="6"
+                                                      MinWidth="6"
+                                                      MaxWidth="6" />
+                                    <ColumnDefinition Width="2*"
+                                                      MinWidth="160" />
+                                </Grid.ColumnDefinitions>
+
+                                <ListBox x:Name="HooksListBox"
+                                         Grid.Column="0"
+                                         Style="{StaticResource Ui.ListBox}"
+                                         Margin="0,2,2,10"
+                                         SelectionChanged="HooksListBox_SelectionChanged">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding DisplayName}"
+                                                       ToolTip="{Binding FullName}"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+
+                                <GridSplitter Grid.Column="1"
+                                              Width="4"
+                                              HorizontalAlignment="Center"
+                                              VerticalAlignment="Stretch"
+                                              Margin="2,8,2,10"
+                                              Opacity="0.35"
+                                              ResizeDirection="Columns"
+                                              Background="{DynamicResource Brush.Border}" />
+
+                                <Grid Grid.Column="2"
+                                      MinHeight="160">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="*"
+                                                       MinHeight="120" />
+                                    </Grid.RowDefinitions>
+                                    <TextBlock x:Name="HooksSelectHint"
+                                               Grid.Row="0"
+                                               Style="{StaticResource Ui.Text.Caption}"
+                                               Margin="4,12,12,12"
+                                               TextWrapping="Wrap"
+                                               VerticalAlignment="Top" />
+                                    <ScrollViewer x:Name="HookEditorScroller"
+                                                  Grid.Row="1"
+                                                  Padding="4,8,12,14"
+                                                  VerticalScrollBarVisibility="Auto"
+                                                  HorizontalScrollBarVisibility="Disabled"
+                                                  VerticalAlignment="Stretch"
+                                                  HorizontalAlignment="Stretch"
+                                                  Visibility="Collapsed">
+                                        <StackPanel>
+                                            <TextBlock x:Name="HookNativeCaptionLabel"
+                                                       Style="{StaticResource Ui.Text.Caption}"
+                                                       Margin="0,0,0,6" />
+                                            <TextBox x:Name="HookFullNameBox"
+                                                     Style="{StaticResource Ui.Field.ReadOnly}"
+                                                     IsReadOnly="True"
+                                                     Margin="0,0,0,14"
+                                                     MinHeight="40"
+                                                     TextWrapping="Wrap"
+                                                     VerticalScrollBarVisibility="Auto"
+                                                     Focusable="True" />
+
+                                            <CheckBox x:Name="HookEnabledCheck"
+                                                      Style="{StaticResource Ui.CheckBox}"
+                                                      Margin="0,0,0,14" />
+
+                                            <TextBlock x:Name="HookDisplayNameCaptionLabel"
+                                                       Style="{StaticResource Ui.Text.Caption}"
+                                                       Margin="0,0,0,6" />
+                                            <TextBox x:Name="HookDisplayNameBox"
+                                                     Style="{StaticResource Ui.Field}"
+                                                     Margin="0,0,0,14" />
+
+                                            <TextBlock x:Name="HookSignatureCaptionLabel"
+                                                       Style="{StaticResource Ui.Text.Caption}"
+                                                       Margin="0,0,0,6" />
+                                            <ComboBox x:Name="HookSignatureCombo"
+                                                      Style="{StaticResource Ui.Combo}"
+                                                      Margin="0,0,0,14"
+                                                      SelectionChanged="HookSignatureCombo_SelectionChanged" />
+
+                                            <TextBlock x:Name="HookParamCountCaptionLabel"
+                                                       Style="{StaticResource Ui.Text.Caption}"
+                                                       Margin="0,0,0,6" />
+                                            <TextBox x:Name="HookParamCountBox"
+                                                     Style="{StaticResource Ui.Field}"
+                                                     Width="104"
+                                                     HorizontalAlignment="Left"
+                                                     Margin="0,0,0,14" />
+
+                                            <TextBlock x:Name="HookReturnCaptionLabel"
+                                                       Style="{StaticResource Ui.Text.Caption}"
+                                                       Margin="0,0,0,6" />
+                                            <TextBox x:Name="HookReturnLiteralBox"
+                                                     Style="{StaticResource Ui.Field}"
+                                                     Width="120"
+                                                     HorizontalAlignment="Left"
+                                                     Margin="0,0,0,6"
+                                                     MaxLength="24" />
+                                            <TextBlock x:Name="HookReturnHintText"
+                                                       Style="{StaticResource Ui.Text.Muted}"
+                                                       FontSize="11"
+                                                       Margin="0,0,0,14"
+                                                       TextWrapping="Wrap"
+                                                       Opacity="0.92" />
+
+                                            <TextBlock x:Name="HookLogLineCaptionLabel"
+                                                       Style="{StaticResource Ui.Text.Caption}"
+                                                       Margin="0,0,0,6" />
+                                            <TextBox x:Name="HookLogLineBox"
+                                                     Style="{StaticResource Ui.Field}"
+                                                     Margin="0,0,8,12"
+                                                     MinHeight="64"
+                                                     AcceptsReturn="True"
+                                                     TextWrapping="Wrap"
+                                                     VerticalScrollBarVisibility="Auto" />
+                                        </StackPanel>
+                                    </ScrollViewer>
+                                </Grid>
+                            </Grid>
+
+                            <TextBox x:Name="ConfigEditorBox"
+                                     Style="{StaticResource Ui.Field}"
+                                     AcceptsReturn="True"
+                                     AcceptsTab="True"
+                                     VerticalScrollBarVisibility="Auto"
+                                     HorizontalScrollBarVisibility="Auto"
+                                     FontFamily="Cascadia Mono,Consolas"
+                                     FontSize="12"
+                                     TextWrapping="Wrap"
+                                     Visibility="Collapsed" />
+                        </Grid>
                     </Grid>
                 </TabItem>
 

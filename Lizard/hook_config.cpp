@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "hook_config.h"
 
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <regex>
@@ -167,10 +168,12 @@ static void ParseHookBody(const std::string& body, HookDefinition& def) {
         def.param_count = (int)strtol(pm[1].str().c_str(), nullptr, 10);
     }
 
-    std::regex retRe(R"(\breturn\s+(true|false)\s*;)");
+    std::regex retRe(R"(\breturn\s+(\S+)\s*;)");
     std::smatch rm;
     if (std::regex_search(body, rm, retRe)) {
-        def.return_bool = (rm[1] == "true");
+        std::string tok = rm[1].str();
+        for (char& ch : tok) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        def.return_bool = (tok == "true");
     }
 
     std::regex printfRe(R"rx(printf\s*\(\s*"((?:\\.|[^"\\])*)"\s*\))rx");

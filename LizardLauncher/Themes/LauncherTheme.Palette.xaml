@@ -5,7 +5,7 @@
     <Color x:Key="Color.Page">#0B1220</Color>
     <Color x:Key="Color.Card">#151C2C</Color>
     <Color x:Key="Color.Border">#2D3A52</Color>
-    <Color x:Key="Color.Text">#E8EDF5</Color>
+    <Color x:Key="Color.Text">#F2F5FA</Color>
     <Color x:Key="Color.Muted">#8B9CB3</Color>
     <Color x:Key="Color.Accent">#2DD4BF</Color>
     <Color x:Key="Color.AccentHover">#5EEAD4</Color>

@@ -122,6 +122,74 @@ public static class Ui
             "LizardHooks.txt does not exist yet. You can paste content and Save, or install the mod with “copy from example”.",
             "LizardHooks.txt ещё нет. Можно вставить текст и сохранить, или установить мод с копированием из примера."),
 
+        ["Config.EditAsPlainText"] = (
+            "Edit as plain text (LizardHooks.txt)",
+            "Редактировать как текстовый файл (LizardHooks.txt)"),
+
+        ["Config.Hint.SelectHook"] = (
+            "Select a hook on the left to edit its flags and prototype.",
+            "Слева выберите хук, чтобы менять параметры через форму."),
+
+        ["Config.Field.DisplayName"] = (
+            "Display name",
+            "Отображаемое имя"),
+
+        ["Config.Field.Enabled"] = (
+            "Enabled",
+            "Включено"),
+
+        ["Config.EnabledOnStartLabel"] = (
+            "Enabled on startup",
+            "Включать при запуске"),
+
+        ["Config.Field.ParamCount"] = (
+            "param_count",
+            "param_count"),
+
+        ["Config.Field.SignatureKind"] = (
+            "Detour prototype (DWORD* layout)",
+            "Прототип места установки (раскладка DWORD*)"),
+
+        ["Config.Field.ReturnLiteral"] = (
+            "return (stub)",
+            "return (заглушка)"),
+
+        ["Config.Field.ReturnHint"] = (
+            "Type true or false (runtime accepts these only). Anything else is written as false in the saved file.",
+            "Введите true или false (рантайм понимает только их; иначе в файл попадёт false)."),
+
+        ["Config.Field.LogLine"] = (
+            "Log line (printf)",
+            "Строка в лог (printf)"),
+
+        ["Config.Field.NativeSymbol"] = (
+            "IL2CPP method (read-only)",
+            "Символ IL2CPP (только чтение)"),
+
+        ["Config.ParsePlainFailed"] = (
+            "No Il2CPP hook blocks (…$$method…) were found in the text. Fix the file or stay in plain-text mode.",
+            "В тексте не найдено блоков хуков IL2CPP (…$$метод…). Исправьте файл или оставьтесь в режиме текста."),
+
+        ["Config.Sig.BoolMethod"] = (
+            "1× DWORD* (static)",
+            "1× DWORD* (статический)"),
+
+        ["Config.Sig.BoolThisMethod"] = (
+            "2× DWORD* (this + method)",
+            "2× DWORD* (this + method)"),
+
+        ["Config.Sig.BoolThisScenes"] = (
+            "3× DWORD* (BuildSettings.Scenes)",
+            "3× DWORD* (BuildSettings.Scenes)"),
+
+        ["Config.Sig.BoolThis4"] = (
+            "4× DWORD*",
+            "4× DWORD*"),
+
+        ["Config.Sig.BoolThis5"] = (
+            "5× DWORD*",
+            "5× DWORD*"),
+
         ["Msg.ExampleMissing"] = (
             "LizardHooks.txt.example was not found next to the launcher.",
             "Рядом с лаунчером не найден LizardHooks.txt.example."),

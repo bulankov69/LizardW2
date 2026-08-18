@@ -1,4 +1,6 @@
+using System.Collections.ObjectModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Windows;
@@ -15,6 +17,14 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
 
     private GameCandidate? _game;
     private const int LogTailMaxBytes = 384000;
+
+    private ObservableCollection<LizardHookConfigEntry>? _hookModels;
+    private LizardHookConfigEntry? _hookBeingEdited;
+
+    /// <summary>Гасит порождённые события при программном переключении «режим текста».</summary>
+    private bool _suppressHookRawUi;
+
+    private bool _suppressSignatureCombo;
 
     public GameDetailView()
     {
@@ -74,6 +84,19 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         SaveConfigButton.Content = Ui.T("Btn.SaveConfig");
         ReloadConfigButton.Content = Ui.T("Btn.ReloadConfig");
         FillExampleButton.Content = Ui.T("Btn.FillFromExample");
+        ConfigRawModeCheck.Content = Ui.T("Config.EditAsPlainText");
+        HooksSelectHint.Text = Ui.T("Config.Hint.SelectHook");
+        HookNativeCaptionLabel.Text = Ui.T("Config.Field.NativeSymbol");
+        HookDisplayNameCaptionLabel.Text = Ui.T("Config.Field.DisplayName");
+        HookSignatureCaptionLabel.Text = Ui.T("Config.Field.SignatureKind");
+        HookParamCountCaptionLabel.Text = Ui.T("Config.Field.ParamCount");
+        HookLogLineCaptionLabel.Text = Ui.T("Config.Field.LogLine");
+        HookEnabledCheck.Content = Ui.T("Config.EnabledOnStartLabel");
+        HookReturnCaptionLabel.Text = Ui.T("Config.Field.ReturnLiteral");
+        HookReturnHintText.Text = Ui.T("Config.Field.ReturnHint");
+
+        PopulateSignatureComboItems();
+
         if (_game != null)
         {
             LogPathText.Text = SessionPathFor(_game);
@@ -81,6 +104,29 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         }
 
         SyncHeroModButton();
+    }
+
+    private void PopulateSignatureComboItems()
+    {
+        _suppressSignatureCombo = true;
+        try
+        {
+            HookSignatureCombo.Items.Clear();
+            HookSignatureCombo.Items.Add(Ui.T("Config.Sig.BoolMethod"));
+            HookSignatureCombo.Items.Add(Ui.T("Config.Sig.BoolThisMethod"));
+            HookSignatureCombo.Items.Add(Ui.T("Config.Sig.BoolThisScenes"));
+            HookSignatureCombo.Items.Add(Ui.T("Config.Sig.BoolThis4"));
+            HookSignatureCombo.Items.Add(Ui.T("Config.Sig.BoolThis5"));
+        }
+        finally
+        {
+            _suppressSignatureCombo = false;
+        }
+
+        if (_hookBeingEdited != null)
+            PushModelIntoEditors(_hookBeingEdited);
+        else if (HooksListBox.SelectedItem is LizardHookConfigEntry sel)
+            PushModelIntoEditors(sel);
     }
 
     private void RefreshSummaryFields()
@@ -312,7 +358,16 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
     {
         try
         {
-            File.WriteAllText(HooksPath, ConfigEditorBox.Text, new UTF8Encoding(false));
+            string toWrite;
+            if (ConfigRawModeCheck.IsChecked == true || _hookModels == null || _hookModels.Count == 0)
+                toWrite = ConfigEditorBox.Text;
+            else
+            {
+                ApplyEditorToModel(_hookBeingEdited);
+                toWrite = LizardHooksConfigParser.Serialize(_hookModels);
+            }
+
+            File.WriteAllText(HooksPath, toWrite, new UTF8Encoding(false));
             System.Windows.MessageBox.Show(Window.GetWindow(this), Ui.T("Msg.ConfigSaved"), Ui.T("Msg.ConfigSavedTitle"), MessageBoxButton.OK,
                 MessageBoxImage.Information);
         }
@@ -330,14 +385,21 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         {
             if (!File.Exists(HooksPath))
             {
+                _hookModels = null;
+                HooksListBox.ItemsSource = null;
+                _hookBeingEdited = null;
                 ConfigEditorBox.Text = "";
+                SetRawModeCheckOnly(true);
+                ReflectHookEditorLayoutFromCheck();
+                HookEditorPresence();
+
                 if (!silent)
                     System.Windows.MessageBox.Show(Window.GetWindow(this), Ui.T("Config.MissingFile"), Ui.T("Msg.Error"), MessageBoxButton.OK,
                         MessageBoxImage.Information);
                 return;
             }
 
-            ConfigEditorBox.Text = File.ReadAllText(HooksPath, Encoding.UTF8);
+            ApplyHooksConfigFromDiskText(File.ReadAllText(HooksPath, Encoding.UTF8));
         }
         catch (Exception ex)
         {
@@ -345,6 +407,152 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
                 System.Windows.MessageBox.Show(Window.GetWindow(this), ex.Message, Ui.T("Msg.ConfigLoadError"), MessageBoxButton.OK,
                     MessageBoxImage.Warning);
         }
+    }
+
+    /// <summary>Заполняет UI из текста конфига: структурированный список или один текстовый редактор.</summary>
+    private void ApplyHooksConfigFromDiskText(string utf8Content)
+    {
+        var stripped = LizardHooksConfigParser.StripLeadingUtf8Bom(utf8Content);
+        var hooks = LizardHooksConfigParser.Parse(stripped);
+        if (hooks.Count > 0)
+        {
+            _hookModels = new ObservableCollection<LizardHookConfigEntry>(hooks);
+            HooksListBox.ItemsSource = _hookModels;
+            SetRawModeCheckOnly(false);
+            ReflectHookEditorLayoutFromCheck();
+            HooksListBox.SelectedIndex = 0;
+            return;
+        }
+
+        _hookModels = null;
+        HooksListBox.ItemsSource = null;
+        ConfigEditorBox.Text = stripped;
+        SetRawModeCheckOnly(true);
+        ReflectHookEditorLayoutFromCheck();
+        _hookBeingEdited = null;
+        HookEditorPresence();
+    }
+
+    private void SetRawModeCheckOnly(bool plainTextEditing)
+    {
+        _suppressHookRawUi = true;
+        try
+        {
+            ConfigRawModeCheck.IsChecked = plainTextEditing;
+        }
+        finally
+        {
+            _suppressHookRawUi = false;
+        }
+    }
+
+    private void ReflectHookEditorLayoutFromCheck()
+    {
+        var raw = ConfigRawModeCheck.IsChecked == true;
+        HooksVisualPanel.Visibility = raw ? Visibility.Collapsed : Visibility.Visible;
+        ConfigEditorBox.Visibility = raw ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void HooksListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        ApplyEditorToModel(_hookBeingEdited);
+        _hookBeingEdited = HooksListBox.SelectedItem as LizardHookConfigEntry;
+        HookEditorPresence();
+    }
+
+    private void HookSignatureCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressSignatureCombo || _hookBeingEdited == null || HookSignatureCombo.SelectedIndex < 0)
+            return;
+        _hookBeingEdited.Signature = (LizardHookSignatureKind)HookSignatureCombo.SelectedIndex;
+    }
+
+    private void HookEditorPresence()
+    {
+        if (_hookBeingEdited == null)
+        {
+            HookEditorScroller.Visibility = Visibility.Collapsed;
+            HooksSelectHint.Visibility = Visibility.Visible;
+            return;
+        }
+
+        HooksSelectHint.Visibility = Visibility.Collapsed;
+        HookEditorScroller.Visibility = Visibility.Visible;
+        PushModelIntoEditors(_hookBeingEdited);
+    }
+
+    private void PushModelIntoEditors(LizardHookConfigEntry h)
+    {
+        HookDisplayNameBox.Text = h.DisplayName;
+        HookEnabledCheck.IsChecked = h.EnabledOnStart;
+        HookParamCountBox.Text = h.ParamCount.ToString(CultureInfo.InvariantCulture);
+        HookReturnLiteralBox.Text = h.ReturnLiteral;
+        HookLogLineBox.Text = h.LogLine;
+        HookFullNameBox.Text = h.FullName;
+
+        _suppressSignatureCombo = true;
+        try
+        {
+            var idx = (int)h.Signature;
+            var comboCount = HookSignatureCombo.Items.Count;
+            HookSignatureCombo.SelectedIndex = idx >= 0 && idx < comboCount ? idx : -1;
+        }
+        finally
+        {
+            _suppressSignatureCombo = false;
+        }
+    }
+
+    private void ApplyEditorToModel(LizardHookConfigEntry? h)
+    {
+        if (h == null)
+            return;
+
+        h.DisplayName = HookDisplayNameBox.Text ?? "";
+        h.EnabledOnStart = HookEnabledCheck.IsChecked == true;
+        if (int.TryParse(HookParamCountBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var pc))
+            h.ParamCount = Math.Clamp(pc, 0, 64);
+        h.ReturnLiteral = string.IsNullOrWhiteSpace(HookReturnLiteralBox.Text)
+            ? "false"
+            : HookReturnLiteralBox.Text.Trim();
+        h.LogLine = HookLogLineBox.Text ?? "";
+        if (HookSignatureCombo.SelectedIndex >= 0)
+            h.Signature = (LizardHookSignatureKind)HookSignatureCombo.SelectedIndex;
+    }
+
+    private void ConfigRawModeCheck_OnCheckedChanged(object sender, RoutedEventArgs e)
+    {
+        if (_suppressHookRawUi)
+            return;
+
+        var raw = ConfigRawModeCheck.IsChecked == true;
+        if (raw)
+        {
+            ApplyEditorToModel(_hookBeingEdited);
+            if (_hookModels != null && _hookModels.Count > 0)
+                ConfigEditorBox.Text = LizardHooksConfigParser.Serialize(_hookModels);
+            ReflectHookEditorLayoutFromCheck();
+            return;
+        }
+
+        var stripped = LizardHooksConfigParser.StripLeadingUtf8Bom(ConfigEditorBox.Text);
+        var hooks = LizardHooksConfigParser.Parse(stripped);
+        if (hooks.Count == 0)
+        {
+            System.Windows.MessageBox.Show(Window.GetWindow(this), Ui.T("Config.ParsePlainFailed"), Ui.T("Msg.Error"), MessageBoxButton.OK,
+                MessageBoxImage.Information);
+
+            SetRawModeCheckOnly(true);
+            ReflectHookEditorLayoutFromCheck();
+            return;
+        }
+
+        _hookModels = new ObservableCollection<LizardHookConfigEntry>(hooks);
+        HooksListBox.ItemsSource = _hookModels;
+        _hookBeingEdited = null;
+        ReflectHookEditorLayoutFromCheck();
+        HooksListBox.SelectedIndex = 0;
+        HookEditorPresence();
     }
 
     private void FillExample_Click(object sender, RoutedEventArgs e)
@@ -359,7 +567,7 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
                 return;
             }
 
-            ConfigEditorBox.Text = File.ReadAllText(example, Encoding.UTF8);
+            ApplyHooksConfigFromDiskText(File.ReadAllText(example, Encoding.UTF8));
         }
         catch (Exception ex)
         {
