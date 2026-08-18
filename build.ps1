@@ -17,6 +17,36 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+function Remove-LizardBuildArtifacts {
+    param(
+        [Parameter(Mandatory)][string]$Root
+    )
+
+    Write-Host "==> Removing intermediate build folders (bin/obj, repo x64|Win32; .\Release is not deleted)..."
+
+    $relativePaths = @(
+        "x64"
+        "Win32"
+        "Core\DoorstopBootstrap\bin"
+        "Core\DoorstopBootstrap\obj"
+        "Core\Lizard.ManagedTools\bin"
+        "Core\Lizard.ManagedTools\obj"
+        "Core\Lizard\obj"
+        "Core\LizardMetadataBridge\obj"
+        "GUI\bin"
+        "GUI\obj"
+    )
+
+    foreach ($rel in $relativePaths) {
+        $full = Join-Path $Root $rel
+        if (-not (Test-Path -LiteralPath $full)) {
+            continue
+        }
+        Write-Host "    Remove-Item $rel"
+        Remove-Item -LiteralPath $full -Recurse -Force -ErrorAction Stop
+    }
+}
+
 function Resolve-MSBuild {
     $msbuildCmd = Get-Command msbuild -ErrorAction SilentlyContinue
     if ($msbuildCmd) {
@@ -292,5 +322,7 @@ if ($LASTEXITCODE -ne 0) {
     throw "LizardLauncher publish failed with exit code $LASTEXITCODE"
 }
 Write-Host "==> Launcher: $(Join-Path $launcherOut 'LizardW2Hack.exe')"
+
+Remove-LizardBuildArtifacts -Root $root
 
 Write-Host "==> Build completed successfully."
