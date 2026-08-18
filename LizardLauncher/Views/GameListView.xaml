@@ -39,6 +39,20 @@
                        Style="{StaticResource Ui.Text.Muted}"
                        TextWrapping="Wrap"
                        LineHeight="18" />
+            <DockPanel LastChildFill="True"
+                       Margin="0,12,0,0">
+                <TextBlock x:Name="SearchLabelText"
+                           DockPanel.Dock="Left"
+                           VerticalAlignment="Center"
+                           Margin="0,0,10,0"
+                           Foreground="{DynamicResource Brush.Text}"
+                           FontSize="13" />
+                <TextBox x:Name="SearchBox"
+                         Style="{StaticResource Ui.Field}"
+                         VerticalAlignment="Center"
+                         MinHeight="32"
+                         TextChanged="SearchBox_TextChanged" />
+            </DockPanel>
         </StackPanel>
 
         <ListView x:Name="GamesList"

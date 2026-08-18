@@ -31,6 +31,7 @@ public partial class GameListView : System.Windows.Controls.UserControl
     private bool _suppressLanguageCombo;
     private string? _sortPropertyName;
     private ListSortDirection _sortDirection = ListSortDirection.Ascending;
+    private string _titleSearchSubstring = "";
 
     public GameListView()
     {
@@ -72,6 +73,11 @@ public partial class GameListView : System.Windows.Controls.UserControl
     public void BindGames(ObservableCollection<GameCandidate> games)
     {
         GamesList.ItemsSource = games;
+
+        ICollectionView view = CollectionViewSource.GetDefaultView(GamesList.ItemsSource);
+        if (view.CanFilter)
+            view.Filter = FilterGamesByTitle;
+        view.Refresh();
     }
 
     public void ApplyUiStrings()
@@ -80,6 +86,8 @@ public partial class GameListView : System.Windows.Controls.UserControl
         AddFolderButton.Content = Ui.T("Btn.AddFolder");
         LanguageLabelText.Text = Ui.T("Lang.Label");
         ListHintText.Text = Ui.T("List.Hint");
+        SearchLabelText.Text = Ui.T("Search.Label");
+        SearchBox.ToolTip = Ui.T("Search.Tooltip");
         if (GamesList.View is GridView gv)
         {
             if (gv.Columns.Count >= 5)
@@ -124,6 +132,28 @@ public partial class GameListView : System.Windows.Controls.UserControl
         view.SortDescriptions.Clear();
         view.SortDescriptions.Add(new SortDescription(key, _sortDirection));
         return true;
+    }
+
+    private bool FilterGamesByTitle(object item)
+    {
+        if (item is not GameCandidate g)
+            return false;
+        if (_titleSearchSubstring.Length == 0)
+            return true;
+        return g.Title.Contains(_titleSearchSubstring, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void RefreshGamesView()
+    {
+        if (GamesList.ItemsSource == null)
+            return;
+        CollectionViewSource.GetDefaultView(GamesList.ItemsSource)?.Refresh();
+    }
+
+    private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        _titleSearchSubstring = (SearchBox.Text ?? "").Trim();
+        RefreshGamesView();
     }
 
     private void LanguageCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)

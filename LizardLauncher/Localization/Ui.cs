@@ -22,6 +22,14 @@ public static class Ui
             "Click a game for its page: launch, tabs for info, hooks config, and session log.",
             "Нажмите на игру: запуск сверху, вкладки — инфо, конфиг хуков и лог сессии."),
 
+        ["Search.Label"] = (
+            "Search:",
+            "Поиск:"),
+
+        ["Search.Tooltip"] = (
+            "Filter the list by game title.",
+            "Фильтр списка по названию игры."),
+
         ["Btn.Back"] = (
             "← Back to list",
             "← К списку"),
