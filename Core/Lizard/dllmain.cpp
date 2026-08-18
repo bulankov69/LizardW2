@@ -5,10 +5,15 @@
 
 #include <MinHook.h>
 #include <cctype>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
 #include <string>
+#include <thread>
+#include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 static GameRuntimeMode g_runtimeMode = GameRuntimeMode::Unknown;
@@ -19,6 +24,702 @@ static bool s_minhookInitialized = false;
 
 // Set by launcher via LIZARD_QUIET_LAUNCH=1 / true / yes (also works from Steam: cmd /c "set VAR=1 & %command%").
 static bool g_quietLaunch;
+
+struct FieldRuntimeOverride {
+    HookDefinition def;
+    int slot = -1;
+};
+
+static std::mutex s_fieldOverridesMutex;
+static std::vector<FieldRuntimeOverride> s_fieldOverrides;
+static uint32_t s_fieldOverridesGeneration = 0;
+
+static void RebuildFieldOverrides(const std::vector<HookDefinition>& defs) {
+    std::lock_guard<std::mutex> lock(s_fieldOverridesMutex);
+    s_fieldOverrides.clear();
+    for (size_t i = 0; i < defs.size() && i < (size_t)kMaxHookSlots; ++i) {
+        if (defs[i].kind != HookTargetKind::Field)
+            continue;
+        FieldRuntimeOverride o;
+        o.def = defs[i];
+        o.slot = (int)i;
+        s_fieldOverrides.push_back(std::move(o));
+    }
+    ++s_fieldOverridesGeneration;
+}
+
+static bool BuildFieldValueBytes(const HookDefinition& def, uint8_t out[16], size_t& outSize) {
+    outSize = 0;
+    memset(out, 0, 16);
+    const char* s = def.field_value.c_str();
+    switch (def.field_value_type) {
+    case FieldValueType::Bool: {
+        std::string t = def.field_value;
+        for (char& ch : t) ch = (char)std::tolower((unsigned char)ch);
+        out[0] = (t == "1" || t == "true" || t == "yes") ? 1 : 0;
+        outSize = 1;
+        return true;
+    }
+    case FieldValueType::Float: {
+        float v = strtof(s, nullptr);
+        memcpy(out, &v, sizeof(v));
+        outSize = sizeof(v);
+        return true;
+    }
+    case FieldValueType::Double: {
+        double v = strtod(s, nullptr);
+        memcpy(out, &v, sizeof(v));
+        outSize = sizeof(v);
+        return true;
+    }
+    default: {
+        int32_t v = (int32_t)strtol(s, nullptr, 0);
+        memcpy(out, &v, sizeof(v));
+        outSize = sizeof(v);
+        return true;
+    }
+    }
+}
+
+static bool EqualsIgnoreCase(const char* a, const char* b) {
+    if (!a || !b)
+        return false;
+    while (*a && *b) {
+        if (std::tolower((unsigned char)*a) != std::tolower((unsigned char)*b))
+            return false;
+        ++a;
+        ++b;
+    }
+    return *a == 0 && *b == 0;
+}
+
+static bool IsLikelySingletonFieldName(const char* fieldName) {
+    if (!fieldName || !fieldName[0])
+        return false;
+    return EqualsIgnoreCase(fieldName, "instance") ||
+        EqualsIgnoreCase(fieldName, "_instance") ||
+        EqualsIgnoreCase(fieldName, "s_instance") ||
+        EqualsIgnoreCase(fieldName, "singleton") ||
+        EqualsIgnoreCase(fieldName, "_singleton") ||
+        EqualsIgnoreCase(fieldName, "current") ||
+        EqualsIgnoreCase(fieldName, "_current") ||
+        EqualsIgnoreCase(fieldName, "main") ||
+        EqualsIgnoreCase(fieldName, "_main");
+}
+
+static void* FindIl2CppClassSmart(
+    void* image,
+    const HookDefinition& def,
+    void* (*class_from_name)(void*, const char*, const char*),
+    size_t (*image_get_class_count)(void*),
+    void* (*image_get_class)(void*, size_t),
+    const char* (*class_get_name)(void*)
+);
+
+static bool GetIl2CppAssemblies(HMODULE ga, const void*** outAssemblies, size_t& outCount) {
+    outCount = 0;
+    if (!outAssemblies)
+        return false;
+    *outAssemblies = nullptr;
+    if (!ga)
+        return false;
+    auto domain_get = (void* (*)())GetProcAddress(ga, "il2cpp_domain_get");
+    if (!domain_get)
+        return false;
+    void* domain = domain_get();
+    if (!domain)
+        return false;
+
+    auto domain_get_assemblies_ret = (const void** (*)(void*, size_t*))GetProcAddress(ga, "il2cpp_domain_get_assemblies");
+    if (domain_get_assemblies_ret) {
+        const void** assemblies = domain_get_assemblies_ret(domain, &outCount);
+        if (assemblies && outCount > 0) {
+            *outAssemblies = assemblies;
+            return true;
+        }
+    }
+
+    auto domain_get_assemblies_out = (void (*)(void*, const void***, size_t*))GetProcAddress(ga, "il2cpp_domain_get_assemblies");
+    if (!domain_get_assemblies_out)
+        return false;
+    domain_get_assemblies_out(domain, outAssemblies, &outCount);
+    return (*outAssemblies != nullptr && outCount > 0);
+}
+
+static bool EnsureIl2CppThreadAttached(HMODULE ga) {
+    if (!ga)
+        return false;
+    auto domain_get = (void* (*)())GetProcAddress(ga, "il2cpp_domain_get");
+    auto thread_attach = (void* (*)(void*))GetProcAddress(ga, "il2cpp_thread_attach");
+    if (!domain_get || !thread_attach)
+        return false;
+    void* domain = domain_get();
+    if (!domain)
+        return false;
+    return thread_attach(domain) != nullptr;
+}
+
+static bool TryResolveMonoInstancePtrByObjectScan(const HookDefinition& def, uintptr_t& outInstancePtr) {
+    outInstancePtr = 0;
+    MonoApi api{};
+    if (!ResolveMonoApi(api) || !EnsureMonoThreadAttached(api))
+        return false;
+    HMODULE mono = GetMonoModuleHandle();
+    if (!mono)
+        return false;
+    auto mono_class_get_type = (void* (*)(void*))GetProcAddress(mono, "mono_class_get_type");
+    auto mono_type_get_object = (void* (*)(void*, void*))GetProcAddress(mono, "mono_type_get_object");
+    auto mono_domain_get = (void* (*)())GetProcAddress(mono, "mono_domain_get");
+    auto mono_class_get_method_from_name = (void* (*)(void*, const char*, int))GetProcAddress(mono, "mono_class_get_method_from_name");
+    auto mono_runtime_invoke = (void* (*)(void*, void*, void**, void**))GetProcAddress(mono, "mono_runtime_invoke");
+    if (!mono_class_get_type || !mono_type_get_object || !mono_domain_get || !mono_class_get_method_from_name || !mono_runtime_invoke)
+        return false;
+
+    void* domain = mono_domain_get();
+    if (!domain)
+        return false;
+    MonoAssemblyListCtx ctx;
+    api.assembly_foreach(&MonoCollectAssembly, &ctx);
+    for (void* assembly : ctx.assemblies) {
+        void* image = api.assembly_get_image(assembly);
+        if (!image) continue;
+        void* klass = api.class_from_name(image, def.namespaze.c_str(), def.class_name.c_str());
+        if (!klass) continue;
+
+        void* type = mono_class_get_type(klass);
+        if (!type) continue;
+        void* typeObj = mono_type_get_object(domain, type);
+        if (!typeObj) continue;
+
+        for (void* assembly2 : ctx.assemblies) {
+            void* image2 = api.assembly_get_image(assembly2);
+            if (!image2) continue;
+            void* objectClass = api.class_from_name(image2, "UnityEngine", "Object");
+            if (!objectClass) continue;
+            void* findMethod = mono_class_get_method_from_name(objectClass, "FindObjectOfType", 1);
+            if (!findMethod) continue;
+            void* args[1] = { typeObj };
+            void* exc = nullptr;
+            void* obj = mono_runtime_invoke(findMethod, nullptr, args, &exc);
+            if (exc != nullptr)
+                continue;
+            if (obj != nullptr) {
+                outInstancePtr = (uintptr_t)obj;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+static bool TryResolveIl2CppInstancePtrByObjectScan(const HookDefinition& def, uintptr_t& outInstancePtr) {
+    outInstancePtr = 0;
+    HMODULE ga = GetModuleHandleA("GameAssembly.dll");
+    if (!ga) return false;
+    if (!EnsureIl2CppThreadAttached(ga))
+        return false;
+    auto assembly_get_image = (void* (*)(const void*))GetProcAddress(ga, "il2cpp_assembly_get_image");
+    auto class_from_name = (void* (*)(void*, const char*, const char*))GetProcAddress(ga, "il2cpp_class_from_name");
+    auto image_get_class_count = (size_t(*)(void*))GetProcAddress(ga, "il2cpp_image_get_class_count");
+    auto image_get_class = (void* (*)(void*, size_t))GetProcAddress(ga, "il2cpp_image_get_class");
+    auto class_get_name = (const char* (*)(void*))GetProcAddress(ga, "il2cpp_class_get_name");
+    auto class_get_type = (void* (*)(void*))GetProcAddress(ga, "il2cpp_class_get_type");
+    auto type_get_object = (void* (*)(void*))GetProcAddress(ga, "il2cpp_type_get_object");
+    auto class_get_method_from_name = (void* (*)(void*, const char*, int))GetProcAddress(ga, "il2cpp_class_get_method_from_name");
+    auto runtime_invoke = (void* (*)(void*, void*, void**, void**))GetProcAddress(ga, "il2cpp_runtime_invoke");
+    if (!assembly_get_image || !class_from_name || !class_get_type ||
+        !type_get_object || !class_get_method_from_name || !runtime_invoke ||
+        !image_get_class_count || !image_get_class || !class_get_name)
+        return false;
+    const void** assemblies = nullptr;
+    size_t count = 0;
+    if (!GetIl2CppAssemblies(ga, &assemblies, count))
+        return false;
+    for (size_t i = 0; i < count; ++i) {
+        void* image = assembly_get_image(assemblies[i]);
+        if (!image) continue;
+        void* klass = FindIl2CppClassSmart(image, def, class_from_name, image_get_class_count, image_get_class, class_get_name);
+        if (!klass) continue;
+
+        void* type = class_get_type(klass);
+        if (!type) continue;
+        void* typeObj = type_get_object(type);
+        if (!typeObj) continue;
+
+        for (size_t j = 0; j < count; ++j) {
+            void* image2 = assembly_get_image(assemblies[j]);
+            if (!image2) continue;
+            void* objectClass = class_from_name(image2, "UnityEngine", "Object");
+            if (!objectClass) continue;
+            void* findMethod = class_get_method_from_name(objectClass, "FindObjectOfType", 1);
+            if (!findMethod) continue;
+            void* args[1] = { typeObj };
+            void* exc = nullptr;
+            void* obj = runtime_invoke(findMethod, nullptr, args, &exc);
+            if (exc != nullptr)
+                continue;
+            if (obj != nullptr) {
+                outInstancePtr = (uintptr_t)obj;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+static void* FindIl2CppClassSmart(
+    void* image,
+    const HookDefinition& def,
+    void* (*class_from_name)(void*, const char*, const char*),
+    size_t (*image_get_class_count)(void*),
+    void* (*image_get_class)(void*, size_t),
+    const char* (*class_get_name)(void*)
+) {
+    if (!image || !class_from_name || !image_get_class_count || !image_get_class || !class_get_name)
+        return nullptr;
+    void* klass = class_from_name(image, def.namespaze.c_str(), def.class_name.c_str());
+    if (klass)
+        return klass;
+    const size_t cc = image_get_class_count(image);
+    for (size_t i = 0; i < cc; ++i) {
+        void* k = image_get_class(image, i);
+        if (!k) continue;
+        const char* name = class_get_name(k);
+        if (name && strcmp(name, def.class_name.c_str()) == 0)
+            return k;
+    }
+    return nullptr;
+}
+
+static bool TryResolveMonoInstancePtrFromStaticSingleton(const HookDefinition& def, uintptr_t& outInstancePtr) {
+    outInstancePtr = 0;
+    MonoApi api{};
+    if (!ResolveMonoApi(api) || !EnsureMonoThreadAttached(api))
+        return false;
+    HMODULE mono = GetMonoModuleHandle();
+    if (!mono)
+        return false;
+    auto mono_class_get_fields = (void* (*)(void*, void**))GetProcAddress(mono, "mono_class_get_fields");
+    auto mono_field_get_name = (const char* (*)(void*))GetProcAddress(mono, "mono_field_get_name");
+    auto mono_field_get_flags = (uint32_t(*)(void*))GetProcAddress(mono, "mono_field_get_flags");
+    auto mono_field_get_type = (void* (*)(void*))GetProcAddress(mono, "mono_field_get_type");
+    auto mono_class_get_type = (void* (*)(void*))GetProcAddress(mono, "mono_class_get_type");
+    auto mono_field_static_get_value = (void (*)(void*, void*, void*))GetProcAddress(mono, "mono_field_static_get_value");
+    auto mono_domain_get = (void* (*)())GetProcAddress(mono, "mono_domain_get");
+    auto mono_class_vtable = (void* (*)(void*, void*))GetProcAddress(mono, "mono_class_vtable");
+    auto mono_type_get_class = (void* (*)(void*))GetProcAddress(mono, "mono_type_get_class");
+    if (!mono_class_get_fields || !mono_field_get_name || !mono_field_get_flags || !mono_field_static_get_value ||
+        !mono_domain_get || !mono_class_vtable || !mono_field_get_type || !mono_class_get_type || !mono_type_get_class)
+        return false;
+
+    void* domain = mono_domain_get();
+    if (!domain)
+        return false;
+    MonoAssemblyListCtx ctx;
+    api.assembly_foreach(&MonoCollectAssembly, &ctx);
+    for (void* assembly : ctx.assemblies) {
+        void* image = api.assembly_get_image(assembly);
+        if (!image) continue;
+        void* klass = api.class_from_name(image, def.namespaze.c_str(), def.class_name.c_str());
+        if (!klass) continue;
+        void* klassType = mono_class_get_type(klass);
+        void* vtable = mono_class_vtable(domain, klass);
+        if (!vtable || !klassType) continue;
+        void* iter = nullptr;
+        for (;;) {
+            void* field = mono_class_get_fields(klass, &iter);
+            if (!field) break;
+            const uint32_t flags = mono_field_get_flags(field);
+            if ((flags & 0x0010u) == 0)
+                continue;
+            const char* name = mono_field_get_name(field);
+            bool nameLooksSingleton = IsLikelySingletonFieldName(name);
+            bool typeLooksSingleton = false;
+            void* fieldType = mono_field_get_type(field);
+            if (fieldType != nullptr) {
+                void* fieldClass = mono_type_get_class(fieldType);
+                if (fieldClass == klass)
+                    typeLooksSingleton = true;
+            }
+            if (!nameLooksSingleton && !typeLooksSingleton)
+                continue;
+            uintptr_t candidate = 0;
+            mono_field_static_get_value(vtable, field, &candidate);
+            if (candidate != 0) {
+                outInstancePtr = candidate;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+static bool TryResolveIl2CppInstancePtrFromStaticSingleton(const HookDefinition& def, uintptr_t& outInstancePtr) {
+    outInstancePtr = 0;
+    HMODULE ga = GetModuleHandleA("GameAssembly.dll");
+    if (!ga) return false;
+    if (!EnsureIl2CppThreadAttached(ga))
+        return false;
+    auto assembly_get_image = (void* (*)(const void*))GetProcAddress(ga, "il2cpp_assembly_get_image");
+    auto class_from_name = (void* (*)(void*, const char*, const char*))GetProcAddress(ga, "il2cpp_class_from_name");
+    auto image_get_class_count = (size_t(*)(void*))GetProcAddress(ga, "il2cpp_image_get_class_count");
+    auto image_get_class = (void* (*)(void*, size_t))GetProcAddress(ga, "il2cpp_image_get_class");
+    auto class_get_name = (const char* (*)(void*))GetProcAddress(ga, "il2cpp_class_get_name");
+    auto class_get_fields = (void* (*)(void*, void**))GetProcAddress(ga, "il2cpp_class_get_fields");
+    auto field_get_name = (const char* (*)(void*))GetProcAddress(ga, "il2cpp_field_get_name");
+    auto field_get_flags = (uint32_t(*)(void*))GetProcAddress(ga, "il2cpp_field_get_flags");
+    auto field_get_type = (void* (*)(void*))GetProcAddress(ga, "il2cpp_field_get_type");
+    auto class_get_type = (void* (*)(void*))GetProcAddress(ga, "il2cpp_class_get_type");
+    auto class_from_il2cpp_type = (void* (*)(void*))GetProcAddress(ga, "il2cpp_class_from_il2cpp_type");
+    auto field_static_get_value = (void (*)(void*, void*))GetProcAddress(ga, "il2cpp_field_static_get_value");
+    if (!assembly_get_image || !class_from_name || !class_get_fields ||
+        !field_get_name || !field_get_flags || !field_static_get_value || !field_get_type ||
+        !class_get_type || !class_from_il2cpp_type || !image_get_class_count || !image_get_class || !class_get_name)
+        return false;
+    const void** assemblies = nullptr;
+    size_t count = 0;
+    if (!GetIl2CppAssemblies(ga, &assemblies, count))
+        return false;
+    for (size_t i = 0; i < count; ++i) {
+        void* image = assembly_get_image(assemblies[i]);
+        if (!image) continue;
+        void* klass = FindIl2CppClassSmart(image, def, class_from_name, image_get_class_count, image_get_class, class_get_name);
+        if (!klass) continue;
+        void* klassType = class_get_type(klass);
+        if (!klassType) continue;
+        void* iter = nullptr;
+        for (;;) {
+            void* field = class_get_fields(klass, &iter);
+            if (!field) break;
+            const uint32_t flags = field_get_flags(field);
+            if ((flags & 0x0010u) == 0)
+                continue;
+            const char* name = field_get_name(field);
+            bool nameLooksSingleton = IsLikelySingletonFieldName(name);
+            bool typeLooksSingleton = false;
+            void* fType = field_get_type(field);
+            if (fType != nullptr) {
+                void* fieldClass = class_from_il2cpp_type(fType);
+                if (fieldClass == klass)
+                    typeLooksSingleton = true;
+            }
+            if (!nameLooksSingleton && !typeLooksSingleton)
+                continue;
+            uintptr_t candidate = 0;
+            field_static_get_value(field, &candidate);
+            if (candidate != 0) {
+                outInstancePtr = candidate;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+static bool TryResolveMonoInstancePtrAuto(const HookDefinition& def, uintptr_t& outInstancePtr) {
+    // Avoid invoking Unity API (FindObjectOfType) from worker threads:
+    // this is unstable in some games when injected early.
+    return TryResolveMonoInstancePtrFromStaticSingleton(def, outInstancePtr);
+}
+
+static bool TryResolveIl2CppInstancePtrAuto(const HookDefinition& def, uintptr_t& outInstancePtr) {
+    // Avoid invoking Unity API (FindObjectOfType) from worker threads:
+    // this is unstable in some games when injected early.
+    return TryResolveIl2CppInstancePtrFromStaticSingleton(def, outInstancePtr);
+}
+
+struct Il2CppAutoResolveDiag {
+    bool classFound = false;
+    bool fieldFound = false;
+    bool fieldIsStatic = false;
+    bool unityObjectClassFound = false;
+    bool findObjectOfTypeFound = false;
+    int staticCandidateCount = 0;
+    int staticSelfTypeCandidateCount = 0;
+    int staticNonNullCandidateCount = 0;
+};
+
+static Il2CppAutoResolveDiag BuildIl2CppAutoResolveDiag(const HookDefinition& def) {
+    Il2CppAutoResolveDiag d{};
+    HMODULE ga = GetModuleHandleA("GameAssembly.dll");
+    if (!ga) return d;
+    if (!EnsureIl2CppThreadAttached(ga))
+        return d;
+    auto assembly_get_image = (void* (*)(const void*))GetProcAddress(ga, "il2cpp_assembly_get_image");
+    auto class_from_name = (void* (*)(void*, const char*, const char*))GetProcAddress(ga, "il2cpp_class_from_name");
+    auto class_get_field_from_name = (void* (*)(void*, const char*))GetProcAddress(ga, "il2cpp_class_get_field_from_name");
+    auto field_get_flags = (uint32_t(*)(void*))GetProcAddress(ga, "il2cpp_field_get_flags");
+    auto class_get_fields = (void* (*)(void*, void**))GetProcAddress(ga, "il2cpp_class_get_fields");
+    auto field_get_name = (const char* (*)(void*))GetProcAddress(ga, "il2cpp_field_get_name");
+    auto field_get_type = (void* (*)(void*))GetProcAddress(ga, "il2cpp_field_get_type");
+    auto class_from_il2cpp_type = (void* (*)(void*))GetProcAddress(ga, "il2cpp_class_from_il2cpp_type");
+    auto field_static_get_value = (void (*)(void*, void*))GetProcAddress(ga, "il2cpp_field_static_get_value");
+    auto class_get_method_from_name = (void* (*)(void*, const char*, int))GetProcAddress(ga, "il2cpp_class_get_method_from_name");
+    if (!assembly_get_image || !class_from_name || !class_get_field_from_name ||
+        !field_get_flags || !class_get_fields || !field_get_name || !field_get_type || !class_from_il2cpp_type ||
+        !field_static_get_value || !class_get_method_from_name)
+        return d;
+    const void** assemblies = nullptr;
+    size_t count = 0;
+    if (!GetIl2CppAssemblies(ga, &assemblies, count))
+        return d;
+    for (size_t i = 0; i < count; ++i) {
+        void* image = assembly_get_image(assemblies[i]);
+        if (!image) continue;
+        void* klass = class_from_name(image, def.namespaze.c_str(), def.class_name.c_str());
+        if (!klass) continue;
+        d.classFound = true;
+        void* targetField = class_get_field_from_name(klass, def.method_name.c_str());
+        if (targetField) {
+            d.fieldFound = true;
+            d.fieldIsStatic = (field_get_flags(targetField) & 0x0010u) != 0;
+        }
+        void* iter = nullptr;
+        for (;;) {
+            void* f = class_get_fields(klass, &iter);
+            if (!f) break;
+            if ((field_get_flags(f) & 0x0010u) == 0) continue;
+            ++d.staticCandidateCount;
+            bool isSelfType = false;
+            void* t = field_get_type(f);
+            if (t) {
+                void* fClass = class_from_il2cpp_type(t);
+                isSelfType = (fClass == klass);
+            }
+            const char* n = field_get_name(f);
+            if (isSelfType || IsLikelySingletonFieldName(n)) {
+                ++d.staticSelfTypeCandidateCount;
+                uintptr_t candidate = 0;
+                field_static_get_value(f, &candidate);
+                if (candidate != 0)
+                    ++d.staticNonNullCandidateCount;
+            }
+        }
+        break;
+    }
+    for (size_t j = 0; j < count; ++j) {
+        void* image2 = assembly_get_image(assemblies[j]);
+        if (!image2) continue;
+        void* objectClass = class_from_name(image2, "UnityEngine", "Object");
+        if (!objectClass) continue;
+        d.unityObjectClassFound = true;
+        if (class_get_method_from_name(objectClass, "FindObjectOfType", 1) != nullptr)
+            d.findObjectOfTypeFound = true;
+        break;
+    }
+    return d;
+}
+
+static bool ApplyMonoFieldOverride(const FieldRuntimeOverride& ov) {
+    MonoApi api{};
+    if (!ResolveMonoApi(api) || !EnsureMonoThreadAttached(api))
+        return false;
+    HMODULE mono = GetMonoModuleHandle();
+    if (!mono)
+        return false;
+    auto mono_class_get_field_from_name = (void* (*)(void*, const char*))GetProcAddress(mono, "mono_class_get_field_from_name");
+    auto mono_field_set_value = (void (*)(void*, void*, void*))GetProcAddress(mono, "mono_field_set_value");
+    auto mono_field_static_set_value = (void (*)(void*, void*, void*))GetProcAddress(mono, "mono_field_static_set_value");
+    auto mono_field_get_flags = (uint32_t(*)(void*))GetProcAddress(mono, "mono_field_get_flags");
+    auto mono_domain_get = (void* (*)())GetProcAddress(mono, "mono_domain_get");
+    auto mono_class_vtable = (void* (*)(void*, void*))GetProcAddress(mono, "mono_class_vtable");
+    if (!mono_class_get_field_from_name || !mono_field_set_value || !mono_field_static_set_value || !mono_field_get_flags ||
+        !mono_domain_get || !mono_class_vtable)
+        return false;
+
+    uint8_t raw[16];
+    size_t rawSize = 0;
+    if (!BuildFieldValueBytes(ov.def, raw, rawSize))
+        return false;
+
+    MonoAssemblyListCtx ctx;
+    api.assembly_foreach(&MonoCollectAssembly, &ctx);
+    for (void* assembly : ctx.assemblies) {
+        void* image = api.assembly_get_image(assembly);
+        if (!image) continue;
+        void* klass = api.class_from_name(image, ov.def.namespaze.c_str(), ov.def.class_name.c_str());
+        if (!klass) continue;
+        void* field = mono_class_get_field_from_name(klass, ov.def.method_name.c_str());
+        if (!field) continue;
+        bool isStatic = (mono_field_get_flags(field) & 0x0010u) != 0;
+        if (isStatic) {
+            void* domain = mono_domain_get();
+            if (!domain) return false;
+            void* vt = mono_class_vtable(domain, klass);
+            if (!vt) return false;
+            mono_field_static_set_value(vt, field, raw);
+            return true;
+        }
+        uintptr_t instancePtr = ov.def.field_instance_ptr;
+        if (instancePtr == 0)
+            TryResolveMonoInstancePtrAuto(ov.def, instancePtr);
+        if (instancePtr == 0)
+            return false;
+        mono_field_set_value((void*)instancePtr, field, raw);
+        return true;
+    }
+    return false;
+}
+
+static bool ApplyIl2CppFieldOverride(const FieldRuntimeOverride& ov) {
+    HMODULE ga = GetModuleHandleA("GameAssembly.dll");
+    if (!ga) return false;
+    if (!EnsureIl2CppThreadAttached(ga))
+        return false;
+    auto assembly_get_image = (void* (*)(const void*))GetProcAddress(ga, "il2cpp_assembly_get_image");
+    auto class_from_name = (void* (*)(void*, const char*, const char*))GetProcAddress(ga, "il2cpp_class_from_name");
+    auto image_get_class_count = (size_t(*)(void*))GetProcAddress(ga, "il2cpp_image_get_class_count");
+    auto image_get_class = (void* (*)(void*, size_t))GetProcAddress(ga, "il2cpp_image_get_class");
+    auto class_get_name = (const char* (*)(void*))GetProcAddress(ga, "il2cpp_class_get_name");
+    auto class_get_field_from_name = (void* (*)(void*, const char*))GetProcAddress(ga, "il2cpp_class_get_field_from_name");
+    auto field_get_flags = (uint32_t(*)(void*))GetProcAddress(ga, "il2cpp_field_get_flags");
+    auto field_static_set_value = (void (*)(void*, void*))GetProcAddress(ga, "il2cpp_field_static_set_value");
+    auto field_set_value = (void (*)(void*, void*, void*))GetProcAddress(ga, "il2cpp_field_set_value");
+    if (!assembly_get_image || !class_from_name || !class_get_field_from_name ||
+        !field_get_flags || !field_static_set_value || !field_set_value || !image_get_class_count || !image_get_class || !class_get_name)
+        return false;
+
+    uint8_t raw[16];
+    size_t rawSize = 0;
+    if (!BuildFieldValueBytes(ov.def, raw, rawSize))
+        return false;
+
+    const void** assemblies = nullptr;
+    size_t count = 0;
+    if (!GetIl2CppAssemblies(ga, &assemblies, count))
+        return false;
+    for (size_t i = 0; i < count; ++i) {
+        void* image = assembly_get_image(assemblies[i]);
+        if (!image) continue;
+        void* klass = FindIl2CppClassSmart(image, ov.def, class_from_name, image_get_class_count, image_get_class, class_get_name);
+        if (!klass) continue;
+        void* field = class_get_field_from_name(klass, ov.def.method_name.c_str());
+        if (!field) continue;
+        bool isStatic = (field_get_flags(field) & 0x0010u) != 0;
+        if (isStatic) {
+            field_static_set_value(field, raw);
+            return true;
+        }
+        uintptr_t instancePtr = ov.def.field_instance_ptr;
+        if (instancePtr == 0)
+            TryResolveIl2CppInstancePtrAuto(ov.def, instancePtr);
+        if (instancePtr == 0)
+            return false;
+        field_set_value((void*)instancePtr, field, raw);
+        return true;
+    }
+    return false;
+}
+
+static DWORD WINAPI FieldOverrideThreadMain(LPVOID /*param*/) {
+    uint32_t seenGeneration = 0;
+    std::unordered_set<std::string> onceApplied;
+    std::unordered_map<std::string, ULONGLONG> lastAppliedMs;
+    std::unordered_set<std::string> successLogged;
+    std::unordered_map<std::string, ULONGLONG> lastErrorLoggedMs;
+    for (;;) {
+        std::vector<FieldRuntimeOverride> snapshot;
+        uint32_t gen = 0;
+        {
+            std::lock_guard<std::mutex> lock(s_fieldOverridesMutex);
+            snapshot = s_fieldOverrides;
+            gen = s_fieldOverridesGeneration;
+        }
+        if (gen != seenGeneration) {
+            seenGeneration = gen;
+            onceApplied.clear();
+            lastAppliedMs.clear();
+            successLogged.clear();
+            lastErrorLoggedMs.clear();
+        }
+
+        ULONGLONG now = GetTickCount64();
+        for (const FieldRuntimeOverride& ov : snapshot) {
+            if (ov.slot >= 0 && ov.slot < kMaxHookSlots && !g_hook_slots[ov.slot].enabled)
+                continue;
+            if (ov.def.field_update_policy == FieldUpdatePolicy::Once &&
+                onceApplied.find(ov.def.full_name) != onceApplied.end())
+                continue;
+            int interval = ov.def.field_interval_ms;
+            if (interval < 10) interval = 10;
+            if (interval > 60000) interval = 60000;
+            ULONGLONG last = 0;
+            auto itLast = lastAppliedMs.find(ov.def.full_name);
+            if (itLast != lastAppliedMs.end()) last = itLast->second;
+            if (ov.def.field_update_policy == FieldUpdatePolicy::Always && (now - last) < (ULONGLONG)interval)
+                continue;
+
+            bool ok = false;
+            if (g_runtimeMode == GameRuntimeMode::Mono) ok = ApplyMonoFieldOverride(ov);
+            else if (g_runtimeMode == GameRuntimeMode::Il2Cpp) ok = ApplyIl2CppFieldOverride(ov);
+            if (ok) {
+                lastAppliedMs[ov.def.full_name] = now;
+                if (successLogged.find(ov.def.full_name) == successLogged.end()) {
+                    uintptr_t effectivePtr = ov.def.field_instance_ptr;
+                    if (effectivePtr == 0) {
+                        if (g_runtimeMode == GameRuntimeMode::Mono)
+                            TryResolveMonoInstancePtrAuto(ov.def, effectivePtr);
+                        else if (g_runtimeMode == GameRuntimeMode::Il2Cpp)
+                            TryResolveIl2CppInstancePtrAuto(ov.def, effectivePtr);
+                    }
+                    LizardSessionLogf(g_colorOk, "[Field] applied: %s (type=%s, update=%s, interval=%dms, instance=0x%p)\n",
+                        ov.def.full_name.c_str(),
+                        ov.def.field_value_type == FieldValueType::Bool ? "bool" :
+                        ov.def.field_value_type == FieldValueType::Float ? "float" :
+                        ov.def.field_value_type == FieldValueType::Double ? "double" : "int32",
+                        ov.def.field_update_policy == FieldUpdatePolicy::Once ? "once" : "always",
+                        ov.def.field_interval_ms,
+                        (void*)effectivePtr);
+                    successLogged.insert(ov.def.full_name);
+                }
+                if (ov.def.field_update_policy == FieldUpdatePolicy::Once)
+                    onceApplied.insert(ov.def.full_name);
+            } else {
+                ULONGLONG lastErr = 0;
+                auto itErr = lastErrorLoggedMs.find(ov.def.full_name);
+                if (itErr != lastErrorLoggedMs.end()) lastErr = itErr->second;
+                if ((now - lastErr) >= 3000) {
+                    const bool explicitInstance = ov.def.field_instance_ptr != 0;
+                    uintptr_t resolvedInstance = 0;
+                    bool haveResolved = false;
+                    if (!explicitInstance) {
+                        if (g_runtimeMode == GameRuntimeMode::Mono)
+                            haveResolved = TryResolveMonoInstancePtrAuto(ov.def, resolvedInstance);
+                        else if (g_runtimeMode == GameRuntimeMode::Il2Cpp)
+                            haveResolved = TryResolveIl2CppInstancePtrAuto(ov.def, resolvedInstance);
+                    }
+                    if (explicitInstance) {
+                        LizardSessionLogf(g_colorWarn, "[Field] pending: %s (instance_ptr is set but apply failed; verify class/field/type/value and pointer liveness).\n",
+                            ov.def.full_name.c_str());
+                    } else if (haveResolved) {
+                        LizardSessionLogf(g_colorWarn, "[Field] pending: %s (auto-instance found 0x%p, but apply failed; verify class/field/type/value).\n",
+                            ov.def.full_name.c_str(), (void*)resolvedInstance);
+                    } else {
+                        LizardSessionLogf(g_colorWarn, "[Field] pending: %s (no instance_ptr and auto-instance was not found yet; singleton lookup failed).\n",
+                            ov.def.full_name.c_str());
+                        if (g_runtimeMode == GameRuntimeMode::Il2Cpp) {
+                            Il2CppAutoResolveDiag d = BuildIl2CppAutoResolveDiag(ov.def);
+                            LizardSessionLogf(g_colorInfo,
+                                "[Field][Diag] %s classFound=%d fieldFound=%d fieldIsStatic=%d unityObjectClass=%d findObjectOfType=%d staticTotal=%d staticSingletonLike=%d staticNonNull=%d\n",
+                                ov.def.full_name.c_str(),
+                                d.classFound ? 1 : 0,
+                                d.fieldFound ? 1 : 0,
+                                d.fieldIsStatic ? 1 : 0,
+                                d.unityObjectClassFound ? 1 : 0,
+                                d.findObjectOfTypeFound ? 1 : 0,
+                                d.staticCandidateCount,
+                                d.staticSelfTypeCandidateCount,
+                                d.staticNonNullCandidateCount);
+                        }
+                    }
+                    lastErrorLoggedMs[ov.def.full_name] = now;
+                }
+            }
+        }
+
+        Sleep(25);
+    }
+}
 
 static bool ReadTruthyEnv(const char* name) {
     char buf[16]{};
@@ -210,11 +911,13 @@ static DWORD WINAPI ThreadMain(LPVOID /*param*/) {
     } else {
         LizardSessionLogf(g_colorWarn, "[Runtime] failed to detect runtime. Hooks will not be resolved.\n");
     }
+    CreateThread(nullptr, 0, FieldOverrideThreadMain, nullptr, 0, nullptr);
 
     std::vector<HookDefinition> defs;
     std::wstring cfgPath;
     for (int i = 0; i < kMaxHookSlots; ++i) g_hook_originals[i] = nullptr;
     auto rehookFromCurrentDefs = [&]() -> int {
+        RebuildFieldOverrides(defs);
         if (defs.empty() && !s_minhookInitialized) {
             return 0;
         }
@@ -229,6 +932,10 @@ static DWORD WINAPI ThreadMain(LPVOID /*param*/) {
         int unresolved = 0;
         for (size_t i = 0; i < defs.size() && i < (size_t)kMaxHookSlots; ++i) {
             const HookDefinition& d = defs[i];
+            if (d.kind == HookTargetKind::Field) {
+                LizardSessionLogf(g_colorInfo, "[Field] %s configured as kind=field (runtime writer handles it).\n", d.full_name.c_str());
+                continue;
+            }
             uintptr_t methodAddr = 0;
             void* det = nullptr;
 
@@ -242,6 +949,16 @@ static DWORD WINAPI ThreadMain(LPVOID /*param*/) {
                 }
                 if (!mi.returnsBool) {
                     LizardSessionLogf(g_colorWarn, "[MonoHook] %s skipped: return type is not bool.\n", d.full_name.c_str());
+                    unresolved++;
+                    continue;
+                }
+                if (d.kind == HookTargetKind::Function && !mi.isStatic) {
+                    LizardSessionLogf(g_colorWarn, "[MonoHook] %s skipped: config kind=function, but target is instance method.\n", d.full_name.c_str());
+                    unresolved++;
+                    continue;
+                }
+                if (d.kind == HookTargetKind::Method && mi.isStatic) {
+                    LizardSessionLogf(g_colorWarn, "[MonoHook] %s skipped: config kind=method, but target is static.\n", d.full_name.c_str());
                     unresolved++;
                     continue;
                 }

@@ -112,6 +112,64 @@ static int DefaultParamCountFromSignature(HookSignature sig) {
     }
 }
 
+static HookTargetKind ParseHookTargetKind(const std::string& body) {
+    std::regex kindRe(R"(\bkind\s+(function|method|field|any)\s*[;])", std::regex::icase);
+    std::smatch km;
+    if (!std::regex_search(body, km, kindRe))
+        return HookTargetKind::Any;
+    std::string tok = km[1].str();
+    for (char& ch : tok) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    if (tok == "function") return HookTargetKind::Function;
+    if (tok == "method") return HookTargetKind::Method;
+    if (tok == "field") return HookTargetKind::Field;
+    return HookTargetKind::Any;
+}
+
+static const char* HookTargetKindToString(HookTargetKind kind) {
+    switch (kind) {
+    case HookTargetKind::Function: return "function";
+    case HookTargetKind::Method: return "method";
+    case HookTargetKind::Field: return "field";
+    default: return "any";
+    }
+}
+
+static FieldValueType ParseFieldValueType(const std::string& body) {
+    std::regex re(R"(\bfield_type\s+(bool|int32|float|double)\s*[;])", std::regex::icase);
+    std::smatch m;
+    if (!std::regex_search(body, m, re))
+        return FieldValueType::Int32;
+    std::string tok = m[1].str();
+    for (char& ch : tok) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    if (tok == "bool") return FieldValueType::Bool;
+    if (tok == "float") return FieldValueType::Float;
+    if (tok == "double") return FieldValueType::Double;
+    return FieldValueType::Int32;
+}
+
+static const char* FieldValueTypeToString(FieldValueType t) {
+    switch (t) {
+    case FieldValueType::Bool: return "bool";
+    case FieldValueType::Float: return "float";
+    case FieldValueType::Double: return "double";
+    default: return "int32";
+    }
+}
+
+static FieldUpdatePolicy ParseFieldUpdatePolicy(const std::string& body) {
+    std::regex re(R"(\bupdate\s+(once|always)\s*[;])", std::regex::icase);
+    std::smatch m;
+    if (!std::regex_search(body, m, re))
+        return FieldUpdatePolicy::Always;
+    std::string tok = m[1].str();
+    for (char& ch : tok) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    return tok == "once" ? FieldUpdatePolicy::Once : FieldUpdatePolicy::Always;
+}
+
+static const char* FieldUpdatePolicyToString(FieldUpdatePolicy p) {
+    return p == FieldUpdatePolicy::Once ? "once" : "always";
+}
+
 static const char* SignatureParamPrototype(HookSignature sig) {
     switch (sig) {
     case HookSignature::BoolMethod: return "DWORD* method";
@@ -156,6 +214,12 @@ void SplitIl2CppFullName(const std::string& full_name, std::string& namespaze, s
 }
 
 static void ParseHookBody(const std::string& body, HookDefinition& def) {
+    def.kind = ParseHookTargetKind(body);
+    def.field_value_type = ParseFieldValueType(body);
+    def.field_update_policy = ParseFieldUpdatePolicy(body);
+    def.field_value = "0";
+    def.field_instance_ptr = 0;
+    def.field_interval_ms = 250;
     def.param_count = DefaultParamCountFromSignature(def.signature);
     def.enabled_on_start = true;
     def.return_bool = false;
@@ -192,6 +256,29 @@ static void ParseHookBody(const std::string& body, HookDefinition& def) {
     std::smatch nm;
     if (std::regex_search(body, nm, nameRe)) {
         def.display_name = UnescapeCString(nm[2]);
+    }
+
+    std::regex valueRe(R"(\bvalue\s+([^;\r\n]+)\s*[;])", std::regex::icase);
+    std::smatch vm;
+    if (std::regex_search(body, vm, valueRe)) {
+        std::string raw = vm[1].str();
+        while (!raw.empty() && (raw.front() == ' ' || raw.front() == '\t')) raw.erase(raw.begin());
+        while (!raw.empty() && (raw.back() == ' ' || raw.back() == '\t')) raw.pop_back();
+        if (!raw.empty()) def.field_value = raw;
+    }
+
+    std::regex ptrRe(R"(\binstance_ptr\s+(0x[0-9a-fA-F]+|\d+)\s*[;])", std::regex::icase);
+    std::smatch pm2;
+    if (std::regex_search(body, pm2, ptrRe)) {
+        def.field_instance_ptr = (uintptr_t)strtoull(pm2[1].str().c_str(), nullptr, 0);
+    }
+
+    std::regex intervalRe(R"(\binterval_ms\s+(\d+)\s*[;])", std::regex::icase);
+    std::smatch im;
+    if (std::regex_search(body, im, intervalRe)) {
+        def.field_interval_ms = (int)strtol(im[1].str().c_str(), nullptr, 10);
+        if (def.field_interval_ms < 10) def.field_interval_ms = 10;
+        if (def.field_interval_ms > 60000) def.field_interval_ms = 60000;
     }
 }
 
@@ -283,22 +370,47 @@ bool SaveGameHookDefinitions(const std::vector<HookDefinition>& defs, const std:
         line.reserve(256);
         line += d.full_name;
         line += "(";
-        line += SignatureParamPrototype(d.signature);
+        line += (d.kind == HookTargetKind::Field) ? "" : SignatureParamPrototype(d.signature);
         line += ") {\n";
         line += "    name \"";
         line += EscapeCString(d.display_name.empty() ? d.full_name : d.display_name);
         line += "\";\n";
         line += "    enabled ";
         line += d.enabled_on_start ? "true;\n" : "false;\n";
-        line += "    param_count ";
-        line += std::to_string(d.param_count);
+        line += "    kind ";
+        line += HookTargetKindToString(d.kind);
         line += ";\n";
-        line += "    return ";
-        line += d.return_bool ? "true;\n" : "false;\n";
-        if (!d.log_line.empty()) {
-            line += "    printf(\"";
-            line += EscapeCString(d.log_line);
-            line += "\");\n";
+        if (d.kind == HookTargetKind::Field) {
+            line += "    field_type ";
+            line += FieldValueTypeToString(d.field_value_type);
+            line += ";\n";
+            line += "    value ";
+            line += d.field_value.empty() ? "0" : d.field_value;
+            line += ";\n";
+            line += "    update ";
+            line += FieldUpdatePolicyToString(d.field_update_policy);
+            line += ";\n";
+            line += "    interval_ms ";
+            line += std::to_string(d.field_interval_ms);
+            line += ";\n";
+            if (d.field_instance_ptr != 0) {
+                char buf[64];
+                snprintf(buf, sizeof(buf), "0x%llX", (unsigned long long)d.field_instance_ptr);
+                line += "    instance_ptr ";
+                line += buf;
+                line += ";\n";
+            }
+        } else {
+            line += "    param_count ";
+            line += std::to_string(d.param_count);
+            line += ";\n";
+            line += "    return ";
+            line += d.return_bool ? "true;\n" : "false;\n";
+            if (!d.log_line.empty()) {
+                line += "    printf(\"";
+                line += EscapeCString(d.log_line);
+                line += "\");\n";
+            }
         }
         line += "}\n\n";
 

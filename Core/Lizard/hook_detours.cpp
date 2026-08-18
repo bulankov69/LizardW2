@@ -3,6 +3,7 @@
 
 #include <MinHook.h>
 #include <mutex>
+#include <unordered_map>
 #include <unordered_set>
 
 HookSlotRuntime g_hook_slots[kMaxHookSlots];
@@ -73,6 +74,63 @@ static void PrintLogLine(const HookSlotRuntime& c) {
     LizardLogRawUtf8(c.log_line.c_str());
 }
 
+static std::mutex g_observedInstancesMutex;
+static std::unordered_map<std::string, uintptr_t> g_observedClassInstance;
+static std::unordered_set<std::string> g_observedClassInstanceLogged;
+
+static std::string ClassKeyFromHookFullName(const std::string& fullName) {
+    size_t p = fullName.rfind("$$");
+    if (p == std::string::npos) return {};
+    return fullName.substr(0, p);
+}
+
+void LizardObserveInstanceForSlot(int slot, uintptr_t instancePtr) {
+    if (slot < 0 || slot >= kMaxHookSlots || instancePtr == 0)
+        return;
+    const std::string key = ClassKeyFromHookFullName(g_hook_slots[slot].full_name);
+    if (key.empty())
+        return;
+    std::lock_guard<std::mutex> lock(g_observedInstancesMutex);
+    const bool firstSeenForClass = g_observedClassInstance.find(key) == g_observedClassInstance.end();
+    g_observedClassInstance[key] = instancePtr;
+    if (firstSeenForClass && g_observedClassInstanceLogged.insert(key).second) {
+        LizardSessionLogf(g_colorOk, "[FieldAuto] observed __this for class %s: 0x%p (from hook slot %d)\n",
+            key.c_str(), (void*)instancePtr, slot);
+    }
+}
+
+bool LizardTryGetObservedInstanceForClass(const char* namespaze, const char* className, uintptr_t& outInstancePtr) {
+    outInstancePtr = 0;
+    if (!className || !className[0])
+        return false;
+    std::string key = (namespaze && namespaze[0]) ? (std::string(namespaze) + "." + std::string(className)) : std::string(className);
+    std::lock_guard<std::mutex> lock(g_observedInstancesMutex);
+    auto it = g_observedClassInstance.find(key);
+    if (it != g_observedClassInstance.end() && it->second != 0) {
+        outInstancePtr = it->second;
+        return true;
+    }
+
+    // Fallback: when namespace/type formatting differs between resolver branches,
+    // use class-name suffix matching (".ClassName" or exact "ClassName").
+    const std::string classOnly(className);
+    for (const auto& kv : g_observedClassInstance) {
+        if (kv.second == 0)
+            continue;
+        if (kv.first == classOnly) {
+            outInstancePtr = kv.second;
+            return true;
+        }
+        if (kv.first.size() > classOnly.size() &&
+            kv.first.compare(kv.first.size() - classOnly.size(), classOnly.size(), classOnly) == 0 &&
+            kv.first[kv.first.size() - classOnly.size() - 1] == '.') {
+            outInstancePtr = kv.second;
+            return true;
+        }
+    }
+    return false;
+}
+
 #define DEF_METHOD(N) \
     static bool __stdcall Detour_Method_##N(DWORD* method) { \
         const auto& c = g_hook_slots[N]; \
@@ -85,6 +143,7 @@ static void PrintLogLine(const HookSlotRuntime& c) {
 
 #define DEF_THIS_METHOD(N) \
     static bool __stdcall Detour_ThisMethod_##N(DWORD* __this, DWORD* method) { \
+        LizardObserveInstanceForSlot(N, (uintptr_t)__this); \
         const auto& c = g_hook_slots[N]; \
         if (!c.enabled && g_hook_originals[N]) { \
             return ((bool(__fastcall*)(DWORD*, DWORD*))g_hook_originals[N])(__this, method); \
@@ -95,6 +154,7 @@ static void PrintLogLine(const HookSlotRuntime& c) {
 
 #define DEF_THIS_SCENES(N) \
     static bool __stdcall Detour_ThisScenes_##N(DWORD* __this, DWORD* scenes, DWORD* method) { \
+        LizardObserveInstanceForSlot(N, (uintptr_t)__this); \
         const auto& c = g_hook_slots[N]; \
         if (!c.enabled && g_hook_originals[N]) { \
             return ((bool(__fastcall*)(DWORD*, DWORD*, DWORD*))g_hook_originals[N])(__this, scenes, method); \
@@ -105,6 +165,7 @@ static void PrintLogLine(const HookSlotRuntime& c) {
 
 #define DEF_THIS_4(N) \
     static bool __stdcall Detour_This4_##N(DWORD* a, DWORD* b, DWORD* c, DWORD* method) { \
+        LizardObserveInstanceForSlot(N, (uintptr_t)a); \
         const auto& slot = g_hook_slots[N]; \
         if (!slot.enabled && g_hook_originals[N]) { \
             return ((bool(__fastcall*)(DWORD*, DWORD*, DWORD*, DWORD*))g_hook_originals[N])(a, b, c, method); \
@@ -115,6 +176,7 @@ static void PrintLogLine(const HookSlotRuntime& c) {
 
 #define DEF_THIS_5(N) \
     static bool __stdcall Detour_This5_##N(DWORD* __this, DWORD* price, DWORD* showAlert, DWORD* callback, DWORD* method) { \
+        LizardObserveInstanceForSlot(N, (uintptr_t)__this); \
         const auto& c = g_hook_slots[N]; \
         if (!c.enabled && g_hook_originals[N]) { \
             return ((bool(__fastcall*)(DWORD*, DWORD*, DWORD*, DWORD*, DWORD*))g_hook_originals[N])(__this, price, showAlert, callback, method); \

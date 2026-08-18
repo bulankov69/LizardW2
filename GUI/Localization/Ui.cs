@@ -158,6 +158,22 @@ public static class Ui
             "Rows per page",
             "Строк на стр."),
 
+        ["Explorer.Label.MemberFilter"] = (
+            "Type",
+            "Тип"),
+
+        ["Explorer.Filter.All"] = (
+            "All",
+            "Все"),
+
+        ["Explorer.Filter.Functions"] = (
+            "Functions",
+            "Функции"),
+
+        ["Explorer.Filter.Fields"] = (
+            "Fields",
+            "Поля"),
+
         ["Explorer.Btn.GoPage"] = (
             "Go",
             "Перейти"),
@@ -222,6 +238,10 @@ public static class Ui
             "Refresh log",
             "Обновить лог"),
 
+        ["Btn.ClearLogs"] = (
+            "Clear log",
+            "Очистить лог"),
+
         ["Btn.OpenGameFolder"] = (
             "Open game folder",
             "Открыть папку игры"),
@@ -237,6 +257,14 @@ public static class Ui
         ["Btn.FillFromExample"] = (
             "Load example template",
             "Подставить пример из шаблона"),
+
+        ["Chk.ConfigAutoSave"] = (
+            "Auto-save config",
+            "Автосохранение конфига"),
+
+        ["Chk.ConfigAutoReload"] = (
+            "Auto-refresh from disk",
+            "Автообновление с диска"),
 
         ["Log.Missing"] = (
             "LizardSession.log not found yet (log appears after you run the game with Lizard).",
@@ -313,6 +341,26 @@ public static class Ui
         ["Config.Field.NativeSymbol"] = (
             "IL2CPP method (read-only)",
             "Символ IL2CPP (только чтение)"),
+
+        ["Config.Field.Type"] = (
+            "field_type",
+            "field_type"),
+
+        ["Config.Field.Value"] = (
+            "value",
+            "value"),
+
+        ["Config.Field.Update"] = (
+            "update",
+            "update"),
+
+        ["Config.Field.IntervalMs"] = (
+            "interval_ms",
+            "interval_ms"),
+
+        ["Config.Field.InstancePtr"] = (
+            "instance_ptr (optional)",
+            "instance_ptr (необязательно)"),
 
         ["Config.ParsePlainFailed"] = (
             "No Il2CPP hook blocks (…$$method…) were found in the text. Fix the file or stay in plain-text mode.",

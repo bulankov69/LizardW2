@@ -19,12 +19,17 @@ public static class ExplorerHookPreset
     public static LizardHookConfigEntry EntryFromExplorerHit(MetadataExplorerHitDto hit)
     {
         var full = FullNameFromQualifiedMethod(hit.QualifiedMethod);
-        var sig = LizardHookSignatureKind.BoolThisMethod;
+        var isField = string.Equals(hit.MemberKind, "field", StringComparison.OrdinalIgnoreCase);
+        var isStatic = hit.IsStatic;
+        var sig = (isStatic || isField) ? LizardHookSignatureKind.BoolMethod : LizardHookSignatureKind.BoolThisMethod;
         return new LizardHookConfigEntry
         {
             FullName = full,
             ParamsInsideParens = LizardHooksConfigParser.SignatureParamPrototype(sig),
             Signature = sig,
+            Kind = isField
+                ? LizardHookTargetKind.Field
+                : (isStatic ? LizardHookTargetKind.Function : LizardHookTargetKind.Method),
             DisplayName = string.IsNullOrEmpty(full) ? hit.QualifiedMethod : full,
             EnabledOnStart = false,
             ParamCount = LizardHooksConfigParser.DefaultParamCountFromSignature(sig),

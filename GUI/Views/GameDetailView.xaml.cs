@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Controls;
+using System.Windows.Threading;
 using Lizard.ManagedTools;
 using LizardLauncher.Localization;
 using LizardLauncher.Models;
@@ -19,6 +20,13 @@ namespace LizardLauncher.Views;
 
 public partial class GameDetailView : System.Windows.Controls.UserControl
 {
+    private enum ExplorerMemberFilter
+    {
+        All,
+        Functions,
+        Fields,
+    }
+
     public ILauncherShell? Shell { get; set; }
 
     private GameCandidate? _game;
@@ -32,9 +40,15 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
     private bool _suppressSignatureCombo;
 
     private bool _suppressQuietLaunchPersist;
+    private bool _suppressConfigAutomationActions;
+    private DateTime _hooksFileLastWriteUtc = DateTime.MinValue;
+    private readonly DispatcherTimer _configAutoSaveDebounceTimer;
+    private readonly DispatcherTimer _configAutoReloadTimer;
 
     private readonly ObservableCollection<ExplorerHitRowViewModel> _explorerHitRows = new();
     private readonly List<MetadataExplorerHitDto> _explorerHitBank = new();
+    private readonly List<MetadataExplorerHitDto> _explorerFilteredHitBank = new();
+    private ExplorerMemberFilter _explorerMemberFilter = ExplorerMemberFilter.All;
     private int _explorerPageSize = 5;
     private const int ExplorerPageSizeMin = 1;
     private const int ExplorerPageSizeMax = 100;
@@ -52,6 +66,25 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         Resources["ExplorerConfigToggleTip"] = Ui.T("Explorer.ConfigToggleHint");
         ExplorerPerPageBox.Text = _explorerPageSize.ToString(CultureInfo.InvariantCulture);
         ExplorerPageJumpBox.Text = "1";
+        PopulateExplorerMemberFilterItems();
+
+        _configAutoSaveDebounceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
+        _configAutoSaveDebounceTimer.Tick += ConfigAutoSaveDebounceTimer_Tick;
+        _configAutoReloadTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1200) };
+        _configAutoReloadTimer.Tick += ConfigAutoReloadTimer_Tick;
+
+        HookDisplayNameBox.TextChanged += (_, _) => ScheduleAutoSaveFromUiChange();
+        HookParamCountBox.TextChanged += (_, _) => ScheduleAutoSaveFromUiChange();
+        HookReturnLiteralBox.TextChanged += (_, _) => ScheduleAutoSaveFromUiChange();
+        HookLogLineBox.TextChanged += (_, _) => ScheduleAutoSaveFromUiChange();
+        HookFieldValueBox.TextChanged += (_, _) => ScheduleAutoSaveFromUiChange();
+        HookFieldIntervalBox.TextChanged += (_, _) => ScheduleAutoSaveFromUiChange();
+        HookFieldInstancePtrBox.TextChanged += (_, _) => ScheduleAutoSaveFromUiChange();
+        HookEnabledCheck.Checked += (_, _) => ScheduleAutoSaveFromUiChange();
+        HookEnabledCheck.Unchecked += (_, _) => ScheduleAutoSaveFromUiChange();
+        HookSignatureCombo.SelectionChanged += (_, _) => ScheduleAutoSaveFromUiChange();
+        HookFieldTypeCombo.SelectionChanged += (_, _) => ScheduleAutoSaveFromUiChange();
+        HookFieldUpdateCombo.SelectionChanged += (_, _) => ScheduleAutoSaveFromUiChange();
     }
 
     private static string GameDir(GameCandidate g) =>
@@ -70,6 +103,7 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
     {
         _game = game;
         _explorerHitBank.Clear();
+        _explorerFilteredHitBank.Clear();
         _explorerPageIndex = 0;
         _explorerPageSize = 5;
         _explorerHitRows.Clear();
@@ -113,6 +147,7 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         ExplorerTab.Header = Ui.T("Tab.Explorer");
         LogsTab.Header = Ui.T("Tab.Logs");
         RefreshLogsButton.Content = Ui.T("Btn.RefreshLogs");
+        ClearLogsButton.Content = Ui.T("Btn.ClearLogs");
         OpenLogFolderButton.Content = Ui.T("Btn.OpenGameFolder");
         SaveConfigButton.Content = Ui.T("Btn.SaveConfig");
         ReloadConfigButton.Content = Ui.T("Btn.ReloadConfig");
@@ -127,6 +162,11 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         HookEnabledCheck.Content = Ui.T("Config.EnabledOnStartLabel");
         HookReturnCaptionLabel.Text = Ui.T("Config.Field.ReturnLiteral");
         HookReturnHintText.Text = Ui.T("Config.Field.ReturnHint");
+        HookFieldTypeCaptionLabel.Text = Ui.T("Config.Field.Type");
+        HookFieldValueCaptionLabel.Text = Ui.T("Config.Field.Value");
+        HookFieldUpdateCaptionLabel.Text = Ui.T("Config.Field.Update");
+        HookFieldIntervalCaptionLabel.Text = Ui.T("Config.Field.IntervalMs");
+        HookFieldInstancePtrCaptionLabel.Text = Ui.T("Config.Field.InstancePtr");
 
         ExplorerSearchButton.Content = Ui.T("Explorer.Search");
         ExplorerBridgeMissingText.Text = Ui.T("Explorer.BridgeMissing");
@@ -140,10 +180,14 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         ExplorerPerPageLabel.Text = Ui.T("Explorer.Label.PerPage");
         ExplorerPageGoButton.Content = Ui.T("Explorer.Btn.GoPage");
         ExplorerPerPageApplyButton.Content = Ui.T("Explorer.Btn.ApplyPageSize");
+        ExplorerMemberFilterLabel.Text = Ui.T("Explorer.Label.MemberFilter");
+
+        PopulateExplorerMemberFilterItems();
 
         Resources["ExplorerConfigToggleTip"] = Ui.T("Explorer.ConfigToggleHint");
 
         PopulateSignatureComboItems();
+        PopulateFieldCombos();
 
         if (_game != null)
         {
@@ -159,6 +203,29 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         ExplorerRefreshPagerChrome();
         ExplorerRefreshStatusText();
         ExplorerRefreshPagingInputState();
+    }
+
+    private void PopulateExplorerMemberFilterItems()
+    {
+        ExplorerMemberFilterCombo.Items.Clear();
+        ExplorerMemberFilterCombo.Items.Add(Ui.T("Explorer.Filter.All"));
+        ExplorerMemberFilterCombo.Items.Add(Ui.T("Explorer.Filter.Functions"));
+        ExplorerMemberFilterCombo.Items.Add(Ui.T("Explorer.Filter.Fields"));
+        ExplorerMemberFilterCombo.SelectedIndex = (int)_explorerMemberFilter;
+    }
+
+    private void ApplyExplorerMemberFilter()
+    {
+        _explorerFilteredHitBank.Clear();
+        foreach (var h in _explorerHitBank)
+        {
+            bool isField = string.Equals(h.MemberKind, "field", StringComparison.OrdinalIgnoreCase);
+            if (_explorerMemberFilter == ExplorerMemberFilter.Functions && isField)
+                continue;
+            if (_explorerMemberFilter == ExplorerMemberFilter.Fields && !isField)
+                continue;
+            _explorerFilteredHitBank.Add(h);
+        }
     }
 
     private void SyncLaunchCloseButton()
@@ -199,6 +266,19 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
             PushModelIntoEditors(_hookBeingEdited);
         else if (HooksListBox.SelectedItem is LizardHookConfigEntry sel)
             PushModelIntoEditors(sel);
+    }
+
+    private void PopulateFieldCombos()
+    {
+        HookFieldTypeCombo.Items.Clear();
+        HookFieldTypeCombo.Items.Add("bool");
+        HookFieldTypeCombo.Items.Add("int32");
+        HookFieldTypeCombo.Items.Add("float");
+        HookFieldTypeCombo.Items.Add("double");
+
+        HookFieldUpdateCombo.Items.Clear();
+        HookFieldUpdateCombo.Items.Add("once");
+        HookFieldUpdateCombo.Items.Add("always");
     }
 
     private void RefreshSummaryFields()
@@ -500,6 +580,7 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
 
             _explorerHitBank.AddRange(list);
             _explorerLastBrowseMode = browse;
+            ApplyExplorerMemberFilter();
             ExplorerClampPageIndex();
             ExplorerApplyPage();
             ExplorerRefreshStatusText();
@@ -534,14 +615,14 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
 
     private void ExplorerClampPageIndex()
     {
-        if (_explorerHitBank.Count == 0)
+        if (_explorerFilteredHitBank.Count == 0)
         {
             _explorerPageIndex = 0;
             return;
         }
 
         var ps = GetExplorerEffectivePageSize();
-        var totalPages = Math.Max(1, (_explorerHitBank.Count + ps - 1) / ps);
+        var totalPages = Math.Max(1, (_explorerFilteredHitBank.Count + ps - 1) / ps);
         if (_explorerPageIndex >= totalPages)
             _explorerPageIndex = totalPages - 1;
         if (_explorerPageIndex < 0)
@@ -553,9 +634,9 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         _explorerHitRows.Clear();
         var ps = GetExplorerEffectivePageSize();
         var start = _explorerPageIndex * ps;
-        for (var i = 0; i < ps && start + i < _explorerHitBank.Count; i++)
+        for (var i = 0; i < ps && start + i < _explorerFilteredHitBank.Count; i++)
         {
-            var h = _explorerHitBank[start + i];
+            var h = _explorerFilteredHitBank[start + i];
             _explorerHitRows.Add(new ExplorerHitRowViewModel(h, IsExplorerHookFullNameInConfig));
         }
 
@@ -567,7 +648,7 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         var ps = GetExplorerEffectivePageSize();
         ExplorerPageJumpBox.Text = (_explorerPageIndex + 1).ToString(CultureInfo.InvariantCulture);
 
-        if (_explorerHitBank.Count == 0)
+        if (_explorerFilteredHitBank.Count == 0)
         {
             ExplorerPagerNavRow.Visibility = Visibility.Collapsed;
             ExplorerPrevPageButton.IsEnabled = false;
@@ -575,7 +656,7 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
             return;
         }
 
-        if (_explorerHitBank.Count <= ps)
+        if (_explorerFilteredHitBank.Count <= ps)
         {
             ExplorerPagerNavRow.Visibility = Visibility.Collapsed;
             ExplorerPrevPageButton.IsEnabled = false;
@@ -584,7 +665,7 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         }
 
         ExplorerPagerNavRow.Visibility = Visibility.Visible;
-        var totalPages = (_explorerHitBank.Count + ps - 1) / ps;
+        var totalPages = (_explorerFilteredHitBank.Count + ps - 1) / ps;
         if (_explorerPageIndex >= totalPages)
             _explorerPageIndex = Math.Max(0, totalPages - 1);
 
@@ -613,7 +694,7 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         }
 
         var idle = !_explorerSearchInProgress && canUseExplorer;
-        var hasBank = _explorerHitBank.Count > 0;
+        var hasBank = _explorerFilteredHitBank.Count > 0;
         ExplorerPerPageBox.IsEnabled = idle;
         ExplorerPerPageApplyButton.IsEnabled = idle;
         ExplorerPageJumpBox.IsEnabled = idle && hasBank;
@@ -622,17 +703,20 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
 
     private void ExplorerRefreshStatusText()
     {
-        if (_explorerHitBank.Count == 0)
+        if (_explorerFilteredHitBank.Count == 0)
+        {
+            ExplorerStatusText.Text = Ui.T("Explorer.Status.None");
             return;
+        }
 
         var ps = GetExplorerEffectivePageSize();
         var head = _explorerLastBrowseMode
-            ? Ui.Format("Explorer.Status.Browse", _explorerHitBank.Count, ExplorerResultBankCap)
-            : Ui.Format("Explorer.Status.Hits", _explorerHitBank.Count);
+            ? Ui.Format("Explorer.Status.Browse", _explorerFilteredHitBank.Count, ExplorerResultBankCap)
+            : Ui.Format("Explorer.Status.Hits", _explorerFilteredHitBank.Count);
 
-        if (_explorerHitBank.Count > ps)
+        if (_explorerFilteredHitBank.Count > ps)
         {
-            var totalPages = (_explorerHitBank.Count + ps - 1) / ps;
+            var totalPages = (_explorerFilteredHitBank.Count + ps - 1) / ps;
             head += " " + Ui.Format("Explorer.Pager.Line", _explorerPageIndex + 1, totalPages, ps);
         }
 
@@ -652,7 +736,7 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
     private void ExplorerNextPage_Click(object sender, RoutedEventArgs e)
     {
         var ps = GetExplorerEffectivePageSize();
-        var totalPages = (_explorerHitBank.Count + ps - 1) / ps;
+        var totalPages = (_explorerFilteredHitBank.Count + ps - 1) / ps;
         if (_explorerPageIndex >= totalPages - 1)
             return;
         _explorerPageIndex++;
@@ -663,11 +747,11 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
 
     private void ExplorerPageGo_Click(object sender, RoutedEventArgs e)
     {
-        if (_explorerHitBank.Count == 0)
+        if (_explorerFilteredHitBank.Count == 0)
             return;
 
         var ps = GetExplorerEffectivePageSize();
-        var totalPages = Math.Max(1, (_explorerHitBank.Count + ps - 1) / ps);
+        var totalPages = Math.Max(1, (_explorerFilteredHitBank.Count + ps - 1) / ps);
         if (!int.TryParse(ExplorerPageJumpBox.Text?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var page1))
         {
             ExplorerPageJumpBox.Text = (_explorerPageIndex + 1).ToString(CultureInfo.InvariantCulture);
@@ -713,6 +797,20 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
             e.Handled = true;
             ExplorerSearch_Click(ExplorerSearchButton, new RoutedEventArgs());
         }
+    }
+
+    private void ExplorerMemberFilterCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        var idx = ExplorerMemberFilterCombo.SelectedIndex;
+        if (idx < 0 || idx > 2)
+            idx = 0;
+        _explorerMemberFilter = (ExplorerMemberFilter)idx;
+        ApplyExplorerMemberFilter();
+        ExplorerClampPageIndex();
+        ExplorerApplyPage();
+        ExplorerRefreshPagerChrome();
+        ExplorerRefreshStatusText();
+        ExplorerRefreshPagingInputState();
     }
 
     private void SyncHeroModButton()
@@ -834,6 +932,7 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
             _game = updated;
             RefreshSummaryFields();
             ReloadConfigFromDisk(silent: true);
+        _configAutoReloadTimer.Start();
         }
         catch (Exception ex)
         {
@@ -882,6 +981,20 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         g.WithLizardInstalled(installed);
 
     private void RefreshLogs_Click(object sender, RoutedEventArgs e) => RefreshLogs();
+
+    private void ClearLogs_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (File.Exists(SessionLogPath))
+                File.WriteAllText(SessionLogPath, "", new UTF8Encoding(false));
+            RefreshLogs();
+        }
+        catch (Exception ex)
+        {
+            System.Windows.MessageBox.Show(Window.GetWindow(this), ex.Message, Ui.T("Msg.Error"), MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
 
     private void OpenLogFolder_Click(object sender, RoutedEventArgs e)
     {
@@ -936,25 +1049,9 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
 
     private void SaveConfig_Click(object sender, RoutedEventArgs e)
     {
-        try
-        {
-            string toWrite;
-            if (ConfigRawModeCheck.IsChecked == true || _hookModels == null || _hookModels.Count == 0)
-                toWrite = ConfigEditorBox.Text;
-            else
-            {
-                ApplyEditorToModel(_hookBeingEdited);
-                toWrite = LizardHooksConfigParser.Serialize(_hookModels);
-            }
-
-            File.WriteAllText(HooksPath, toWrite, new UTF8Encoding(false));
+        if (TrySaveConfigToDisk(silent: false))
             System.Windows.MessageBox.Show(Window.GetWindow(this), Ui.T("Msg.ConfigSaved"), Ui.T("Msg.ConfigSavedTitle"), MessageBoxButton.OK,
                 MessageBoxImage.Information);
-        }
-        catch (Exception ex)
-        {
-            System.Windows.MessageBox.Show(Window.GetWindow(this), ex.Message, Ui.T("Msg.ConfigSaveError"), MessageBoxButton.OK, MessageBoxImage.Error);
-        }
     }
 
     private void ReloadConfig_Click(object sender, RoutedEventArgs e) => ReloadConfigFromDisk(silent: false);
@@ -977,10 +1074,12 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
                 if (!silent)
                     System.Windows.MessageBox.Show(Window.GetWindow(this), Ui.T("Config.MissingFile"), Ui.T("Msg.Error"), MessageBoxButton.OK,
                         MessageBoxImage.Information);
+                _hooksFileLastWriteUtc = DateTime.MinValue;
                 return;
             }
 
             ApplyHooksConfigFromDiskText(File.ReadAllText(HooksPath, Encoding.UTF8));
+            _hooksFileLastWriteUtc = File.GetLastWriteTimeUtc(HooksPath);
         }
         catch (Exception ex)
         {
@@ -1071,6 +1170,24 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         HookReturnLiteralBox.Text = h.ReturnLiteral;
         HookLogLineBox.Text = h.LogLine;
         HookFullNameBox.Text = h.FullName;
+        HookFieldValueBox.Text = h.FieldValue;
+        HookFieldIntervalBox.Text = h.FieldIntervalMs.ToString(CultureInfo.InvariantCulture);
+        HookFieldInstancePtrBox.Text = h.FieldInstancePtr == 0
+            ? ""
+            : $"0x{h.FieldInstancePtr:X}";
+
+        HookFieldTypeCombo.SelectedIndex = h.FieldValueType switch
+        {
+            LizardFieldValueType.Bool => 0,
+            LizardFieldValueType.Int32 => 1,
+            LizardFieldValueType.Float => 2,
+            LizardFieldValueType.Double => 3,
+            _ => 1
+        };
+        HookFieldUpdateCombo.SelectedIndex = h.FieldUpdatePolicy == LizardFieldUpdatePolicy.Once ? 0 : 1;
+        bool isField = h.Kind == LizardHookTargetKind.Field;
+        MethodEditorPanel.Visibility = isField ? Visibility.Collapsed : Visibility.Visible;
+        FieldEditorPanel.Visibility = isField ? Visibility.Visible : Visibility.Collapsed;
 
         _suppressSignatureCombo = true;
         try
@@ -1100,6 +1217,35 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         h.LogLine = HookLogLineBox.Text ?? "";
         if (HookSignatureCombo.SelectedIndex >= 0)
             h.Signature = (LizardHookSignatureKind)HookSignatureCombo.SelectedIndex;
+        h.FieldValue = string.IsNullOrWhiteSpace(HookFieldValueBox.Text) ? "0" : HookFieldValueBox.Text.Trim();
+        if (int.TryParse(HookFieldIntervalBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var iv))
+            h.FieldIntervalMs = Math.Clamp(iv, 10, 60000);
+        h.FieldValueType = HookFieldTypeCombo.SelectedIndex switch
+        {
+            0 => LizardFieldValueType.Bool,
+            2 => LizardFieldValueType.Float,
+            3 => LizardFieldValueType.Double,
+            _ => LizardFieldValueType.Int32
+        };
+        h.FieldUpdatePolicy = HookFieldUpdateCombo.SelectedIndex == 0
+            ? LizardFieldUpdatePolicy.Once
+            : LizardFieldUpdatePolicy.Always;
+        var ptrToken = (HookFieldInstancePtrBox.Text ?? "").Trim();
+        if (string.IsNullOrEmpty(ptrToken))
+            h.FieldInstancePtr = 0;
+        else
+        {
+            try
+            {
+                h.FieldInstancePtr = ptrToken.StartsWith("0x", StringComparison.OrdinalIgnoreCase)
+                    ? Convert.ToUInt64(ptrToken[2..], 16)
+                    : Convert.ToUInt64(ptrToken, CultureInfo.InvariantCulture);
+            }
+            catch
+            {
+                h.FieldInstancePtr = 0;
+            }
+        }
     }
 
     private void ConfigRawModeCheck_OnCheckedChanged(object sender, RoutedEventArgs e)
@@ -1136,6 +1282,7 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         HooksListBox.SelectedIndex = 0;
         HookEditorPresence();
         RefreshExplorerHitRowsConfig();
+        ScheduleAutoSaveFromUiChange();
     }
 
     private void FillExample_Click(object sender, RoutedEventArgs e)
@@ -1151,10 +1298,79 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
             }
 
             ApplyHooksConfigFromDiskText(File.ReadAllText(example, Encoding.UTF8));
+            ScheduleAutoSaveFromUiChange();
         }
         catch (Exception ex)
         {
             System.Windows.MessageBox.Show(Window.GetWindow(this), ex.Message, Ui.T("Msg.Error"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
+
+    private static bool IsAutoSaveEnabled() => true;
+    private static bool IsAutoReloadEnabled() => true;
+
+    private bool TrySaveConfigToDisk(bool silent)
+    {
+        try
+        {
+            string toWrite;
+            if (ConfigRawModeCheck.IsChecked == true || _hookModels == null || _hookModels.Count == 0)
+                toWrite = ConfigEditorBox.Text;
+            else
+            {
+                ApplyEditorToModel(_hookBeingEdited);
+                toWrite = LizardHooksConfigParser.Serialize(_hookModels);
+            }
+
+            File.WriteAllText(HooksPath, toWrite, new UTF8Encoding(false));
+            _hooksFileLastWriteUtc = File.Exists(HooksPath) ? File.GetLastWriteTimeUtc(HooksPath) : DateTime.MinValue;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            if (!silent)
+                System.Windows.MessageBox.Show(Window.GetWindow(this), ex.Message, Ui.T("Msg.ConfigSaveError"), MessageBoxButton.OK, MessageBoxImage.Error);
+            return false;
+        }
+    }
+
+    private void ScheduleAutoSaveFromUiChange()
+    {
+        if (_suppressConfigAutomationActions || !IsAutoSaveEnabled())
+            return;
+        _configAutoSaveDebounceTimer.Stop();
+        _configAutoSaveDebounceTimer.Start();
+    }
+
+    private void ConfigAutoSaveDebounceTimer_Tick(object? sender, EventArgs e)
+    {
+        _configAutoSaveDebounceTimer.Stop();
+        if (_suppressConfigAutomationActions || !IsAutoSaveEnabled())
+            return;
+        TrySaveConfigToDisk(silent: true);
+    }
+
+    private void ConfigAutoReloadTimer_Tick(object? sender, EventArgs e)
+    {
+        if (_suppressConfigAutomationActions || !IsAutoReloadEnabled() || _game == null)
+            return;
+        if (!File.Exists(HooksPath))
+            return;
+        var nowWrite = File.GetLastWriteTimeUtc(HooksPath);
+        if (nowWrite <= _hooksFileLastWriteUtc)
+            return;
+
+        _suppressConfigAutomationActions = true;
+        try
+        {
+            ReloadConfigFromDisk(silent: true);
+        }
+        finally
+        {
+            _suppressConfigAutomationActions = false;
+        }
+    }
+
+    private void ConfigEditorBox_TextChanged(object sender, TextChangedEventArgs e) =>
+        ScheduleAutoSaveFromUiChange();
 }

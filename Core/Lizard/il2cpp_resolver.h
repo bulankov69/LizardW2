@@ -484,6 +484,18 @@ static uint16_t TypeDefMethodCount(const uint8_t* p, int32_t version) {
     return ((const Il2CppTypeDefinitionV24*)p)->method_count;
 }
 
+static int32_t TypeDefFieldStart(const uint8_t* p, int32_t version) {
+    if (!UseV24MetadataLayout(version)) return ((const Il2CppTypeDefinitionV27Plus*)p)->fieldStart;
+    if (MetaLayoutUnity242Plus()) return ((const Il2CppTypeDefinitionV242*)p)->fieldStart;
+    return ((const Il2CppTypeDefinitionV24*)p)->fieldStart;
+}
+
+static uint16_t TypeDefFieldCount(const uint8_t* p, int32_t version) {
+    if (!UseV24MetadataLayout(version)) return ((const Il2CppTypeDefinitionV27Plus*)p)->field_count;
+    if (MetaLayoutUnity242Plus()) return ((const Il2CppTypeDefinitionV242*)p)->field_count;
+    return ((const Il2CppTypeDefinitionV24*)p)->field_count;
+}
+
 static const uint8_t* GetMethodDefAt(const std::vector<uint8_t>& metadata, const Il2CppGlobalMetadataHeader& header, int32_t version, int32_t index) {
     size_t methodSize = MethodDefSizeForVersion(version);
     uint64_t pos = (uint64_t)header.methodsOffset + (uint64_t)index * (uint64_t)methodSize;
@@ -534,6 +546,36 @@ static const uint8_t* GetParameterDefAt(
     uint64_t pos = (uint64_t)header.parametersOffset + (uint64_t)parameterIndex * ps;
     if (pos + ps > metadata.size()) return nullptr;
     return metadata.data() + pos;
+}
+
+struct Il2CppFieldDefinitionV24 {
+    int32_t nameIndex;
+    int32_t typeIndex;
+    uint32_t token;
+};
+
+static const uint8_t* GetFieldDefAt(
+    const std::vector<uint8_t>& metadata,
+    const Il2CppGlobalMetadataHeader& header,
+    int32_t fieldIndex
+) {
+    if (fieldIndex < 0) return nullptr;
+    const size_t fs = sizeof(Il2CppFieldDefinitionV24);
+    if (header.fieldsCount <= 0 || (uint64_t)header.fieldsOffset + (uint64_t)header.fieldsCount > metadata.size())
+        return nullptr;
+    int32_t fieldSlots = header.fieldsCount / (int32_t)fs;
+    if (fieldIndex >= fieldSlots) return nullptr;
+    uint64_t pos = (uint64_t)header.fieldsOffset + (uint64_t)fieldIndex * fs;
+    if (pos + fs > metadata.size()) return nullptr;
+    return metadata.data() + pos;
+}
+
+static uint32_t FieldDefNameIndex(const uint8_t* p) {
+    return ((const Il2CppFieldDefinitionV24*)p)->nameIndex;
+}
+
+static int32_t FieldDefTypeIndex(const uint8_t* p) {
+    return ((const Il2CppFieldDefinitionV24*)p)->typeIndex;
 }
 
 static uint32_t ParameterDefNameIndex(const uint8_t* p, int32_t version) {
@@ -2608,6 +2650,8 @@ struct ExplorerMethodHit {
     std::string qualifiedMethod;
     std::string paramList;
     std::string rvaText;
+    bool isStatic = false;
+    std::string memberKind;
 };
 
 // Explorer: managed return type, qualified name, hook-style params; RVA last in rvaText (colored in UI).
@@ -2702,6 +2746,8 @@ inline bool SearchMetadataMethodsForExplorer(
         );
         hit.qualifiedMethod = full + "::" + mn;
         hit.paramList = std::move(params);
+        hit.isStatic = (MethodDefFlags(m, version) & 0x0010) != 0;
+        hit.memberKind = "function";
         if (haveGa) {
             char rvaBuf[48];
             if (rva != 0)
@@ -2715,9 +2761,62 @@ inline bool SearchMetadataMethodsForExplorer(
         return true;
     };
 
+    auto appendHitForFieldIndex = [&](int32_t fi, int32_t ownerTypeHint = -1) -> bool {
+        const uint8_t* f = GetFieldDefAt(metadata, *header, fi);
+        if (!f) return false;
+        const char* fn = MetadataString(metadata, *header, (int32_t)FieldDefNameIndex(f));
+        if (!fn || !fn[0]) return false;
+        int32_t ownerType = ownerTypeHint;
+        if (ownerType < 0 || ownerType >= typeCount) {
+            for (int32_t ti = 0; ti < typeCount; ++ti) {
+                const uint8_t* t = GetTypeDefAt(metadata, *header, version, ti);
+                if (!t) continue;
+                int32_t fieldStart = TypeDefFieldStart(t, version);
+                uint16_t fieldCount = TypeDefFieldCount(t, version);
+                if (fieldStart < 0 || fieldCount == 0) continue;
+                if (fi >= fieldStart && fi < fieldStart + (int32_t)fieldCount) {
+                    ownerType = ti;
+                    break;
+                }
+            }
+        }
+        if (ownerType < 0 || ownerType >= typeCount) return false;
+        std::string full = QualifiedTypeDefinitionName(metadata, *header, version, ownerType, typeCount);
+        if (full.empty() || full == "?") return false;
+
+        ExplorerMethodHit hit;
+        hit.returnType = Il2CppMetadataTypeIndexToString(
+            metadata,
+            *header,
+            version,
+            typeTable,
+            numIl2cppTypes,
+            typeCount,
+            FieldDefTypeIndex(f),
+            0
+        );
+        hit.qualifiedMethod = full + "::" + fn;
+        hit.paramList.clear();
+        hit.rvaText = "FIELD";
+        hit.isStatic = false;
+        hit.memberKind = "field";
+        out.push_back(std::move(hit));
+        return true;
+    };
+
     if (browseAll) {
         for (int32_t mi = 0; mi < methodCount && (int)out.size() < maxResults; ++mi)
             appendHitForMethodIndex(mi);
+        for (int32_t ti = 0; ti < typeCount && (int)out.size() < maxResults; ++ti) {
+            const uint8_t* t = GetTypeDefAt(metadata, *header, version, ti);
+            if (!t) continue;
+            int32_t fieldStart = TypeDefFieldStart(t, version);
+            uint16_t fieldCount = TypeDefFieldCount(t, version);
+            if (fieldStart < 0 || fieldCount == 0) continue;
+            for (uint16_t i = 0; i < fieldCount && (int)out.size() < maxResults; ++i) {
+                appendHitForFieldIndex(fieldStart + (int32_t)i, ti);
+            }
+        }
         return true;
     }
 
@@ -2740,6 +2839,26 @@ inline bool SearchMetadataMethodsForExplorer(
         int rank = MetadataExplorerMatchRank(qualified, full, mn, needleNorm);
         cand.push_back({ rank, mi, (uint32_t)qualified.size() });
     }
+    for (int32_t ti = 0; ti < typeCount; ++ti) {
+        const uint8_t* t = GetTypeDefAt(metadata, *header, version, ti);
+        if (!t) continue;
+        int32_t fieldStart = TypeDefFieldStart(t, version);
+        uint16_t fieldCount = TypeDefFieldCount(t, version);
+        if (fieldStart < 0 || fieldCount == 0) continue;
+        std::string full = QualifiedTypeDefinitionName(metadata, *header, version, ti, typeCount);
+        if (full.empty() || full == "?") continue;
+        for (uint16_t i = 0; i < fieldCount; ++i) {
+            const int32_t fi = fieldStart + (int32_t)i;
+            const uint8_t* f = GetFieldDefAt(metadata, *header, fi);
+            if (!f) continue;
+            const char* fn = MetadataString(metadata, *header, (int32_t)FieldDefNameIndex(f));
+            if (!fn || !fn[0]) continue;
+            if (!MetadataExplorerNeedleMatches(full, fn, needle)) continue;
+            std::string qualified = full + "::" + fn;
+            int rank = MetadataExplorerMatchRank(qualified, full, fn, needleNorm);
+            cand.push_back({ rank, -fi - 1, (uint32_t)qualified.size() });
+        }
+    }
 
     std::sort(cand.begin(), cand.end(), [](const ExplorerSearchCand& a, const ExplorerSearchCand& b) {
         if (a.rank != b.rank) return a.rank > b.rank;
@@ -2750,7 +2869,8 @@ inline bool SearchMetadataMethodsForExplorer(
     const int take = (maxResults < (int)cand.size()) ? maxResults : (int)cand.size();
     for (int ci = 0; ci < take; ++ci) {
         int32_t mi = cand[(size_t)ci].mi;
-        appendHitForMethodIndex(mi);
+        if (mi >= 0) appendHitForMethodIndex(mi);
+        else appendHitForFieldIndex(-mi - 1);
     }
     return true;
 }

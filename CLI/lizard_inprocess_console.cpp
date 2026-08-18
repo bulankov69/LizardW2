@@ -109,11 +109,30 @@ static void DrawCheatsEditPanel(const HookDefinition& def, int selectedField, co
             idx == selectedField ? ">" : " ", label, value.c_str());
     };
 
-    printField(0, "display_name", def.display_name);
-    printField(1, "enabled_on_start", def.enabled_on_start ? "true" : "false");
-    printField(2, "return_bool", def.return_bool ? "true" : "false");
-    printField(3, "param_count", std::to_string(def.param_count));
-    printField(4, "log_line", def.log_line.empty() ? "(empty)" : def.log_line);
+    if (def.kind == HookTargetKind::Field) {
+        const char* typeText = "int32";
+        if (def.field_value_type == FieldValueType::Bool) typeText = "bool";
+        else if (def.field_value_type == FieldValueType::Float) typeText = "float";
+        else if (def.field_value_type == FieldValueType::Double) typeText = "double";
+        const char* updateText = def.field_update_policy == FieldUpdatePolicy::Once ? "once" : "always";
+        char ptrBuf[32];
+        if (def.field_instance_ptr != 0) snprintf(ptrBuf, sizeof(ptrBuf), "%p", (void*)def.field_instance_ptr);
+        else strcpy_s(ptrBuf, sizeof(ptrBuf), "(auto)");
+
+        printField(0, "display_name", def.display_name);
+        printField(1, "enabled_on_start", def.enabled_on_start ? "true" : "false");
+        printField(2, "field_type", typeText);
+        printField(3, "value", def.field_value.empty() ? "0" : def.field_value);
+        printField(4, "update", updateText);
+        printField(5, "interval_ms", std::to_string(def.field_interval_ms));
+        printField(6, "instance_ptr", ptrBuf);
+    } else {
+        printField(0, "display_name", def.display_name);
+        printField(1, "enabled_on_start", def.enabled_on_start ? "true" : "false");
+        printField(2, "return_bool", def.return_bool ? "true" : "false");
+        printField(3, "param_count", std::to_string(def.param_count));
+        printField(4, "log_line", def.log_line.empty() ? "(empty)" : def.log_line);
+    }
 }
 
 static bool ReadAsciiLineInline(const std::string& title, std::string& inOut) {
@@ -199,6 +218,7 @@ static void DrawExplorerPanel(
     int selectedResult,
     const std::unordered_set<std::string>& configuredMethods,
     const std::string& status,
+    const char* memberFilterLabel,
     size_t bankTotal,
     int pageIdx,
     int pageSize
@@ -207,14 +227,15 @@ static void DrawExplorerPanel(
     LizardLogf(g_colorOk, "LizardW2Hack by PotJoke\n");
     PrintTabBar(MainTab::Explorer);
     LizardLogf(g_colorInfo,
-        "Explorer: Up/Down select. '+' add / '-' remove. Enter = search; empty Enter = browse. [ / ] = prev/next page (5 rows).\n");
+        "Explorer: Up/Down select. '+' add / '-' remove. F filter(all/function/field). Enter search; empty Enter browse. [ / ] page.\n");
     LizardLogf(g_colorWarn, "Note: keys 1-3 switch tabs (avoid leading digits in query).\n");
     if (runtimeMode == GameRuntimeMode::Mono) {
-        LizardLogf(g_colorInfo, "Mono runtime: in-memory loaded assemblies/methods.\n\n");
+        LizardLogf(g_colorInfo, "Mono runtime: in-memory loaded assemblies (functions + fields).\n\n");
     } else {
         LizardLogf(g_colorInfo, "If search says path empty, wait until GameAssembly is loaded (e.g. main menu) and try again.\n\n");
     }
     LizardLogf(g_colorOffset, "Query: %s\n", query.c_str());
+    LizardLogf(g_colorOffset, "Filter: %s\n", memberFilterLabel ? memberFilterLabel : "all");
     if (!status.empty()) LizardLogf(g_colorOk, "%s\n", status.c_str());
     if (bankTotal > (size_t)pageSize && pageSize > 0) {
         int totalPages = (int)((bankTotal + (size_t)pageSize - 1) / (size_t)pageSize);
@@ -233,18 +254,25 @@ static void DrawExplorerPanel(
     const WORD colorSelected = FOREGROUND_GREEN | FOREGROUND_BLUE | FOREGROUND_INTENSITY;
     const WORD colorConfigured = FOREGROUND_GREEN | FOREGROUND_INTENSITY;
     const WORD colorMissing = FOREGROUND_RED | FOREGROUND_INTENSITY;
+    const WORD colorKindFunction = FOREGROUND_GREEN | FOREGROUND_INTENSITY;
+    const WORD colorKindField = FOREGROUND_RED | FOREGROUND_GREEN | FOREGROUND_INTENSITY;
 
     for (int i = 0; i < (int)results.size(); ++i) {
         const ExplorerMethodHit& h = results[(size_t)i];
         const bool isSelected = (i == selected);
         const bool isConfigured = configuredMethods.find(ExplorerQualifiedToHookFullName(h.qualifiedMethod)) != configuredMethods.end();
+        const bool isField = _stricmp(h.memberKind.c_str(), "field") == 0;
         std::string retCol = ExplorerEllipsizeAscii(h.returnType, 28);
         std::string nameCol = ExplorerEllipsizeAscii(h.qualifiedMethod, 72);
         LizardLogf(isSelected ? colorSelected : g_colorInfo, "%s ", isSelected ? ">" : " ");
+        LizardLogf(isField ? colorKindField : colorKindFunction, "%s ", isField ? "[FIELD]" : "[FUNC]");
         LizardLogf(colorRet, "%s  ", retCol.c_str());
         LizardLogf(isConfigured ? colorConfigured : colorName, "%s\n", nameCol.c_str());
         LizardLogf(g_colorInfo, "  ");
         LizardLogf(colorParams, "%s", h.paramList.c_str());
+        if (h.paramList.empty()) {
+            LizardLogf(colorParams, "%s", isField ? "(field)" : "(no params)");
+        }
         if (!h.rvaText.empty()) {
             LizardLogf(g_colorInfo, "  ");
             LizardLogf(g_colorOffset, "%s", h.rvaText.c_str());
@@ -446,6 +474,7 @@ static DWORD WINAPI ThreadMain(LPVOID /*param*/) {
     }
 
     Sleep(2000);
+    LizardSetSessionConsoleEchoEnabled(false);
 
     MainTab tab = MainTab::Cheats;
     int selected = 0;
@@ -458,6 +487,7 @@ static DWORD WINAPI ThreadMain(LPVOID /*param*/) {
     std::string cheatsEditStatus;
     std::string explorerQuery;
     std::vector<ExplorerMethodHit> explorerResults;
+    std::vector<ExplorerMethodHit> explorerHitBankRaw;
     std::vector<ExplorerMethodHit> explorerHitBank;
     constexpr int kExplorerPageSize = 5;
     constexpr int kExplorerBrowseBankCap = 200;
@@ -466,6 +496,8 @@ static DWORD WINAPI ThreadMain(LPVOID /*param*/) {
     std::string explorerStatus;
     std::unordered_set<std::string> configuredMethods;
     for (const HookDefinition& d : defs) configuredMethods.insert(d.full_name);
+    enum class ExplorerMemberFilter { All = 0, Functions = 1, Fields = 2 };
+    ExplorerMemberFilter explorerFilter = ExplorerMemberFilter::All;
 
     size_t menuCount = (defs.size() < (size_t)kMaxHookSlots) ? defs.size() : (size_t)kMaxHookSlots;
 
@@ -479,11 +511,35 @@ static DWORD WINAPI ThreadMain(LPVOID /*param*/) {
         if (explorerSelected < 0) explorerSelected = 0;
     };
 
+    auto explorerFilterLabel = [&]() -> const char* {
+        switch (explorerFilter) {
+        case ExplorerMemberFilter::Functions: return "function";
+        case ExplorerMemberFilter::Fields: return "field";
+        default: return "all";
+        }
+    };
+
+    auto explorerApplyFilter = [&]() {
+        std::vector<ExplorerMethodHit> filtered;
+        filtered.reserve(explorerHitBankRaw.size());
+        for (const ExplorerMethodHit& h : explorerHitBankRaw) {
+            bool isField = _stricmp(h.memberKind.c_str(), "field") == 0;
+            if (explorerFilter == ExplorerMemberFilter::Functions && isField) continue;
+            if (explorerFilter == ExplorerMemberFilter::Fields && !isField) continue;
+            filtered.push_back(h);
+        }
+        explorerHitBank.swap(filtered);
+        explorerPage = 0;
+        explorerSelected = 0;
+        explorerSyncPageWindow();
+    };
+
     auto explorerEnsureBrowseBank = [&]() {
-        if (!explorerHitBank.empty())
+        if (!explorerHitBankRaw.empty())
             return;
         std::string err;
-        if (RunMetadataMethodSearch("", kExplorerBrowseBankCap, explorerHitBank, &err)) {
+        if (RunMetadataMethodSearch("", kExplorerBrowseBankCap, explorerHitBankRaw, &err)) {
+            explorerApplyFilter();
             explorerPage = 0;
             explorerSyncPageWindow();
             explorerSelected = 0;
@@ -492,6 +548,7 @@ static DWORD WINAPI ThreadMain(LPVOID /*param*/) {
                 : "Browse: first methods loaded. [ / ] change page (5 per page). Empty Enter refreshes browse.";
         } else {
             explorerStatus = err.empty() ? "Browse failed." : err;
+            explorerHitBankRaw.clear();
             explorerHitBank.clear();
             explorerResults.clear();
             explorerSelected = 0;
@@ -543,6 +600,7 @@ static DWORD WINAPI ThreadMain(LPVOID /*param*/) {
     };
 
     auto redraw = [&]() {
+        LizardSetSessionConsoleEchoEnabled(tab == MainTab::Logs);
         switch (tab) {
         case MainTab::Cheats:
             if (cheatsEditMode) DrawCheatsEditPanel(cheatsEditBuffer, cheatsEditField, cheatsEditStatus);
@@ -559,6 +617,7 @@ static DWORD WINAPI ThreadMain(LPVOID /*param*/) {
                 explorerSelected,
                 configuredMethods,
                 explorerStatus,
+                explorerFilterLabel(),
                 explorerHitBank.size(),
                 explorerPage,
                 kExplorerPageSize);
@@ -589,40 +648,98 @@ static DWORD WINAPI ThreadMain(LPVOID /*param*/) {
 
         if (tab == MainTab::Cheats) {
             if (cheatsEditMode) {
+                const bool editIsField = cheatsEditBuffer.kind == HookTargetKind::Field;
+                const int editFieldMax = editIsField ? 6 : 4;
                 if (ch == 224 || ch == 0) {
                     int k = _getch();
                     if (k == 72) {
                         cheatsEditField--;
-                        if (cheatsEditField < 0) cheatsEditField = 4;
+                        if (cheatsEditField < 0) cheatsEditField = editFieldMax;
                         redraw();
                     } else if (k == 80) {
                         cheatsEditField++;
-                        if (cheatsEditField > 4) cheatsEditField = 0;
+                        if (cheatsEditField > editFieldMax) cheatsEditField = 0;
                         redraw();
                     }
                     continue;
                 }
                 if (ch == 13) {
-                    if (cheatsEditField == 0) {
-                        std::string v = cheatsEditBuffer.display_name;
-                        if (ReadAsciiLineInline("Edit display_name", v)) {
-                            cheatsEditBuffer.display_name = v;
-                            cheatsEditStatus = "display_name updated.";
+                    if (editIsField) {
+                        if (cheatsEditField == 0) {
+                            std::string v = cheatsEditBuffer.display_name;
+                            if (ReadAsciiLineInline("Edit display_name", v)) {
+                                cheatsEditBuffer.display_name = v;
+                                cheatsEditStatus = "display_name updated.";
+                            }
+                        } else if (cheatsEditField == 1) {
+                            cheatsEditBuffer.enabled_on_start = !cheatsEditBuffer.enabled_on_start;
+                            cheatsEditStatus = "enabled_on_start toggled.";
+                        } else if (cheatsEditField == 2) {
+                            if (cheatsEditBuffer.field_value_type == FieldValueType::Bool)
+                                cheatsEditBuffer.field_value_type = FieldValueType::Int32;
+                            else if (cheatsEditBuffer.field_value_type == FieldValueType::Int32)
+                                cheatsEditBuffer.field_value_type = FieldValueType::Float;
+                            else if (cheatsEditBuffer.field_value_type == FieldValueType::Float)
+                                cheatsEditBuffer.field_value_type = FieldValueType::Double;
+                            else
+                                cheatsEditBuffer.field_value_type = FieldValueType::Bool;
+                            cheatsEditStatus = "field_type switched.";
+                        } else if (cheatsEditField == 3) {
+                            std::string v = cheatsEditBuffer.field_value.empty() ? "0" : cheatsEditBuffer.field_value;
+                            if (ReadAsciiLineInline("Edit field value", v)) {
+                                cheatsEditBuffer.field_value = v.empty() ? "0" : v;
+                                cheatsEditStatus = "value updated.";
+                            }
+                        } else if (cheatsEditField == 4) {
+                            cheatsEditBuffer.field_update_policy =
+                                cheatsEditBuffer.field_update_policy == FieldUpdatePolicy::Once
+                                ? FieldUpdatePolicy::Always
+                                : FieldUpdatePolicy::Once;
+                            cheatsEditStatus = "update policy toggled.";
+                        } else if (cheatsEditField == 5) {
+                            std::string v = std::to_string(cheatsEditBuffer.field_interval_ms);
+                            if (ReadAsciiLineInline("Edit interval_ms (10..60000)", v)) {
+                                int iv = (int)strtol(v.c_str(), nullptr, 10);
+                                if (iv < 10) iv = 10;
+                                if (iv > 60000) iv = 60000;
+                                cheatsEditBuffer.field_interval_ms = iv;
+                                cheatsEditStatus = "interval_ms updated.";
+                            }
+                        } else if (cheatsEditField == 6) {
+                            std::string v;
+                            if (cheatsEditBuffer.field_instance_ptr != 0) {
+                                char buf[32];
+                                snprintf(buf, sizeof(buf), "0x%llX", (unsigned long long)cheatsEditBuffer.field_instance_ptr);
+                                v = buf;
+                            }
+                            if (ReadAsciiLineInline("Edit instance_ptr (empty=auto, hex or dec)", v)) {
+                                if (v.empty()) cheatsEditBuffer.field_instance_ptr = 0;
+                                else cheatsEditBuffer.field_instance_ptr = (uintptr_t)strtoull(v.c_str(), nullptr, 0);
+                                cheatsEditStatus = "instance_ptr updated.";
+                            }
                         }
-                    } else if (cheatsEditField == 1) {
-                        cheatsEditBuffer.enabled_on_start = !cheatsEditBuffer.enabled_on_start;
-                        cheatsEditStatus = "enabled_on_start toggled.";
-                    } else if (cheatsEditField == 2) {
-                        cheatsEditBuffer.return_bool = !cheatsEditBuffer.return_bool;
-                        cheatsEditStatus = "return_bool toggled.";
-                    } else if (cheatsEditField == 3) {
-                        cheatsEditBuffer.param_count++;
-                        cheatsEditStatus = "param_count increased.";
-                    } else if (cheatsEditField == 4) {
-                        std::string v = cheatsEditBuffer.log_line;
-                        if (ReadAsciiLineInline("Edit log_line", v)) {
-                            cheatsEditBuffer.log_line = v;
-                            cheatsEditStatus = "log_line updated.";
+                    } else {
+                        if (cheatsEditField == 0) {
+                            std::string v = cheatsEditBuffer.display_name;
+                            if (ReadAsciiLineInline("Edit display_name", v)) {
+                                cheatsEditBuffer.display_name = v;
+                                cheatsEditStatus = "display_name updated.";
+                            }
+                        } else if (cheatsEditField == 1) {
+                            cheatsEditBuffer.enabled_on_start = !cheatsEditBuffer.enabled_on_start;
+                            cheatsEditStatus = "enabled_on_start toggled.";
+                        } else if (cheatsEditField == 2) {
+                            cheatsEditBuffer.return_bool = !cheatsEditBuffer.return_bool;
+                            cheatsEditStatus = "return_bool toggled.";
+                        } else if (cheatsEditField == 3) {
+                            cheatsEditBuffer.param_count++;
+                            cheatsEditStatus = "param_count increased.";
+                        } else if (cheatsEditField == 4) {
+                            std::string v = cheatsEditBuffer.log_line;
+                            if (ReadAsciiLineInline("Edit log_line", v)) {
+                                cheatsEditBuffer.log_line = v;
+                                cheatsEditStatus = "log_line updated.";
+                            }
                         }
                     }
                     redraw();
@@ -648,9 +765,29 @@ static DWORD WINAPI ThreadMain(LPVOID /*param*/) {
                     continue;
                 }
                 if (ch == '-') {
-                    if (cheatsEditField == 3 && cheatsEditBuffer.param_count > 0) {
-                        cheatsEditBuffer.param_count--;
-                        cheatsEditStatus = "param_count decreased.";
+                    if (editIsField) {
+                        if (cheatsEditField == 5 && cheatsEditBuffer.field_interval_ms > 10) {
+                            int iv = cheatsEditBuffer.field_interval_ms - 10;
+                            if (iv < 10) iv = 10;
+                            cheatsEditBuffer.field_interval_ms = iv;
+                            cheatsEditStatus = "interval_ms decreased.";
+                            redraw();
+                        }
+                    } else {
+                        if (cheatsEditField == 3 && cheatsEditBuffer.param_count > 0) {
+                            cheatsEditBuffer.param_count--;
+                            cheatsEditStatus = "param_count decreased.";
+                            redraw();
+                        }
+                    }
+                    continue;
+                }
+                if (ch == '+') {
+                    if (editIsField && cheatsEditField == 5) {
+                        int iv = cheatsEditBuffer.field_interval_ms + 10;
+                        if (iv > 60000) iv = 60000;
+                        cheatsEditBuffer.field_interval_ms = iv;
+                        cheatsEditStatus = "interval_ms increased.";
                         redraw();
                     }
                     continue;
@@ -755,12 +892,14 @@ static DWORD WINAPI ThreadMain(LPVOID /*param*/) {
                 explorerStatus = "Searching...";
                 redraw();
                 std::string searchErr;
+                explorerHitBankRaw.clear();
                 explorerHitBank.clear();
                 explorerPage = 0;
                 size_t qs = explorerQuery.find_first_not_of(" \t\r\n");
                 const bool emptyQ = qs == std::string::npos;
                 const int cap = emptyQ ? kExplorerBrowseBankCap : 4000;
-                if (RunMetadataMethodSearch(emptyQ ? std::string() : explorerQuery, cap, explorerHitBank, &searchErr)) {
+                if (RunMetadataMethodSearch(emptyQ ? std::string() : explorerQuery, cap, explorerHitBankRaw, &searchErr)) {
+                    explorerApplyFilter();
                     explorerSyncPageWindow();
                     explorerSelected = 0;
                     if (explorerHitBank.empty()) {
@@ -772,6 +911,7 @@ static DWORD WINAPI ThreadMain(LPVOID /*param*/) {
                     }
                 } else {
                     explorerStatus = searchErr.empty() ? "Search failed." : searchErr;
+                    explorerHitBankRaw.clear();
                     explorerHitBank.clear();
                     explorerResults.clear();
                     explorerSelected = 0;
@@ -800,6 +940,15 @@ static DWORD WINAPI ThreadMain(LPVOID /*param*/) {
                 redraw();
                 continue;
             }
+            if (ch == 'f' || ch == 'F') {
+                if (explorerFilter == ExplorerMemberFilter::All) explorerFilter = ExplorerMemberFilter::Functions;
+                else if (explorerFilter == ExplorerMemberFilter::Functions) explorerFilter = ExplorerMemberFilter::Fields;
+                else explorerFilter = ExplorerMemberFilter::All;
+                explorerApplyFilter();
+                explorerStatus = std::string("Filter switched to: ") + explorerFilterLabel();
+                redraw();
+                continue;
+            }
             if (ch == '+') {
                 if (explorerResults.empty()) {
                     explorerStatus = "Nothing to add: result list is empty.";
@@ -819,12 +968,18 @@ static DWORD WINAPI ThreadMain(LPVOID /*param*/) {
                 SplitIl2CppFullName(d.full_name, d.namespaze, d.class_name, d.method_name);
                 d.signature = InferSignatureFromParamList(h.paramList);
                 d.param_count = ExplorerParamCountFromParamList(h.paramList);
+                if (_stricmp(h.memberKind.c_str(), "field") == 0)
+                    d.kind = HookTargetKind::Field;
+                else
+                    d.kind = h.isStatic ? HookTargetKind::Function : HookTargetKind::Method;
                 d.enabled_on_start = true;
                 d.return_bool = false;
                 defs.push_back(d);
                 configuredMethods.insert(fullName);
                 if (SaveGameHookDefinitions(defs, cfgPath)) {
-                    if (reloadConfigFromFile()) explorerStatus = "Added and auto-reloaded config.";
+                    if (reloadConfigFromFile()) explorerStatus = (_stricmp(h.memberKind.c_str(), "field") == 0)
+                        ? "Field added to config; runtime writer applies it (see Logs tab)."
+                        : "Function added and auto-reloaded config.";
                     else explorerStatus = "Added, but auto-reload failed.";
                 } else {
                     defs.pop_back();
@@ -871,5 +1026,6 @@ static DWORD WINAPI ThreadMain(LPVOID /*param*/) {
             }
         }
     }
+    LizardSetSessionConsoleEchoEnabled(true);
     return 0;
 }

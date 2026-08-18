@@ -22,3 +22,7 @@ void LizardResolverLogf(const char* fmt, ...);
 void LizardLogRawUtf8(const char* utf8);
 
 void LizardGetLogSnapshot(std::vector<std::string>& out);
+
+// Controls whether session/resolver logs are echoed live into the console.
+// They are always kept in the ring buffer and LizardSession.log file.
+void LizardSetSessionConsoleEchoEnabled(bool enabled);

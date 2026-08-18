@@ -12,6 +12,8 @@ public sealed class MetadataExplorerHitDto
     public string QualifiedMethod { get; set; } = "";
     public string ParamList { get; set; } = "";
     public string RvaText { get; set; } = "";
+    public bool IsStatic { get; set; }
+    public string MemberKind { get; set; } = "function";
 }
 
 /// <summary>
@@ -230,35 +232,67 @@ public static class MonoManagedExplorerSearch
                             if (string.Equals(t.Name, "<Module>", StringComparison.Ordinal))
                                 continue;
 
-                            if (!t.HasMethods)
-                                continue;
-
-                            foreach (var method in t.Methods)
+                            if (t.HasMethods)
                             {
-                                var typeFull = TypeExplorerName(t);
-                                var qualified = $"{typeFull}::{method.Name}";
-                                var paramList = FormatParameters(method);
-                                var retName = method.ReturnType.FullName ?? "";
-                                var haystack = $"{qualified} {paramList} {retName} {method.FullName}";
-                                if (haystack.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0)
-                                    continue;
-
-                                var dedupe = $"{asm.Name.Name}|{method.FullName}";
-                                if (!seen.Add(dedupe))
-                                    continue;
-
-                                hits.Add(new MetadataExplorerHitDto
+                                foreach (var method in t.Methods)
                                 {
-                                    ReturnType = ShortTypeDisplay(method.ReturnType),
-                                    QualifiedMethod = qualified,
-                                    ParamList = paramList,
-                                    RvaText = method.RVA > 0
-                                        ? $"RVA=0x{method.RVA.ToString("X", CultureInfo.InvariantCulture)}"
-                                        : "",
-                                });
+                                    var methodTypeFull = TypeExplorerName(t);
+                                    var methodQualified = $"{methodTypeFull}::{method.Name}";
+                                    var paramList = FormatParameters(method);
+                                    var retName = method.ReturnType.FullName ?? "";
+                                    var methodHaystack = $"{methodQualified} {paramList} {retName} {method.FullName}";
+                                    if (methodHaystack.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0)
+                                        continue;
 
-                                if (hits.Count >= maxResults)
-                                    return (true, hits, null);
+                                    var methodDedupe = $"{asm.Name.Name}|{method.FullName}";
+                                    if (!seen.Add(methodDedupe))
+                                        continue;
+
+                                    hits.Add(new MetadataExplorerHitDto
+                                    {
+                                        ReturnType = ShortTypeDisplay(method.ReturnType),
+                                        QualifiedMethod = methodQualified,
+                                        ParamList = paramList,
+                                        RvaText = method.RVA > 0
+                                            ? $"RVA=0x{method.RVA.ToString("X", CultureInfo.InvariantCulture)}"
+                                            : "",
+                                        IsStatic = method.IsStatic,
+                                        MemberKind = "function",
+                                    });
+
+                                    if (hits.Count >= maxResults)
+                                        return (true, hits, null);
+                                }
+                            }
+
+                            if (t.HasFields)
+                            {
+                                foreach (var field in t.Fields)
+                                {
+                                    var fieldTypeFull = TypeExplorerName(t);
+                                    var fieldQualified = $"{fieldTypeFull}::{field.Name}";
+                                    var typeName = field.FieldType.FullName ?? "";
+                                    var fieldHaystack = $"{fieldQualified} {typeName} {field.FullName}";
+                                    if (fieldHaystack.IndexOf(q, StringComparison.OrdinalIgnoreCase) < 0)
+                                        continue;
+
+                                    var fieldDedupe = $"{asm.Name.Name}|{field.FullName}";
+                                    if (!seen.Add(fieldDedupe))
+                                        continue;
+
+                                    hits.Add(new MetadataExplorerHitDto
+                                    {
+                                        ReturnType = ShortTypeDisplay(field.FieldType),
+                                        QualifiedMethod = fieldQualified,
+                                        ParamList = "",
+                                        RvaText = "FIELD",
+                                        IsStatic = field.IsStatic,
+                                        MemberKind = "field",
+                                    });
+
+                                    if (hits.Count >= maxResults)
+                                        return (true, hits, null);
+                                }
                             }
                         }
                     }

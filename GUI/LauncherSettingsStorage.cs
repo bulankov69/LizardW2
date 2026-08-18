@@ -20,6 +20,12 @@ internal static class LauncherSettingsStorage
 
         [JsonPropertyName("installInjectAfterLaunch")]
         public bool InstallInjectAfterLaunch { get; set; }
+
+        [JsonPropertyName("configAutoSave")]
+        public bool ConfigAutoSave { get; set; } = true;
+
+        [JsonPropertyName("configAutoReload")]
+        public bool ConfigAutoReload { get; set; } = true;
     }
 
     public static bool LoadQuietLaunch()
@@ -104,6 +110,88 @@ internal static class LauncherSettingsStorage
             }
 
             model.InstallInjectAfterLaunch = value;
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(model, JsonOptions));
+        }
+        catch { }
+    }
+
+    public static bool LoadConfigAutoSave()
+    {
+        try
+        {
+            if (!File.Exists(FilePath))
+                return true;
+            var m = JsonSerializer.Deserialize<Model>(File.ReadAllText(FilePath));
+            return m?.ConfigAutoSave ?? true;
+        }
+        catch
+        {
+            return true;
+        }
+    }
+
+    public static void SaveConfigAutoSave(bool value)
+    {
+        try
+        {
+            var dir = Path.GetDirectoryName(FilePath);
+            if (!string.IsNullOrEmpty(dir))
+                Directory.CreateDirectory(dir);
+
+            var model = new Model();
+            if (File.Exists(FilePath))
+            {
+                try
+                {
+                    var existing = JsonSerializer.Deserialize<Model>(File.ReadAllText(FilePath));
+                    if (existing != null)
+                        model = existing;
+                }
+                catch { }
+            }
+
+            model.ConfigAutoSave = value;
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(model, JsonOptions));
+        }
+        catch { }
+    }
+
+    public static bool LoadConfigAutoReload()
+    {
+        try
+        {
+            if (!File.Exists(FilePath))
+                return true;
+            var m = JsonSerializer.Deserialize<Model>(File.ReadAllText(FilePath));
+            return m?.ConfigAutoReload ?? true;
+        }
+        catch
+        {
+            return true;
+        }
+    }
+
+    public static void SaveConfigAutoReload(bool value)
+    {
+        try
+        {
+            var dir = Path.GetDirectoryName(FilePath);
+            if (!string.IsNullOrEmpty(dir))
+                Directory.CreateDirectory(dir);
+
+            var model = new Model();
+            if (File.Exists(FilePath))
+            {
+                try
+                {
+                    var existing = JsonSerializer.Deserialize<Model>(File.ReadAllText(FilePath));
+                    if (existing != null)
+                        model = existing;
+                }
+                catch { }
+            }
+
+            model.ConfigAutoReload = value;
             File.WriteAllText(FilePath, JsonSerializer.Serialize(model, JsonOptions));
         }
         catch { }

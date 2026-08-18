@@ -15,6 +15,28 @@ public enum LizardHookSignatureKind
     BoolThis5,
 }
 
+public enum LizardHookTargetKind
+{
+    Any,
+    Function,
+    Method,
+    Field,
+}
+
+public enum LizardFieldValueType
+{
+    Bool,
+    Int32,
+    Float,
+    Double,
+}
+
+public enum LizardFieldUpdatePolicy
+{
+    Once,
+    Always,
+}
+
 public sealed class LizardHookConfigEntry : INotifyPropertyChanged
 {
     public string FullName { get; set; } = "";
@@ -22,6 +44,12 @@ public sealed class LizardHookConfigEntry : INotifyPropertyChanged
     public string ParamsInsideParens { get; set; } = "";
 
     public LizardHookSignatureKind Signature { get; set; } = LizardHookSignatureKind.BoolThisMethod;
+    public LizardHookTargetKind Kind { get; set; } = LizardHookTargetKind.Any;
+    public LizardFieldValueType FieldValueType { get; set; } = LizardFieldValueType.Int32;
+    public LizardFieldUpdatePolicy FieldUpdatePolicy { get; set; } = LizardFieldUpdatePolicy.Always;
+    public string FieldValue { get; set; } = "0";
+    public ulong FieldInstancePtr { get; set; }
+    public int FieldIntervalMs { get; set; } = 250;
 
     private string _displayName = "";
     public string DisplayName
@@ -48,6 +76,12 @@ public sealed class LizardHookConfigEntry : INotifyPropertyChanged
             FullName = FullName,
             ParamsInsideParens = ParamsInsideParens,
             Signature = Signature,
+            Kind = Kind,
+            FieldValueType = FieldValueType,
+            FieldUpdatePolicy = FieldUpdatePolicy,
+            FieldValue = FieldValue,
+            FieldInstancePtr = FieldInstancePtr,
+            FieldIntervalMs = FieldIntervalMs,
             DisplayName = DisplayName,
             EnabledOnStart = EnabledOnStart,
             ParamCount = ParamCount,
@@ -69,6 +103,12 @@ public static class LizardHooksConfigParser
     private static readonly Regex EnabledRe = new(@"\b(enabled|enabled_on_start|start_enabled)\s+(true|false)\s*[;]", RegexOptions.Compiled);
     private static readonly Regex NameRe = new(@"\b(name|title)\s*""((?:\\.|[^""\\])*)""\s*[;]", RegexOptions.Compiled);
     private static readonly Regex HeaderRe = new(@"([^\s(]+)\s*\(([^)]*)\)\s*\{", RegexOptions.Compiled);
+    private static readonly Regex KindRe = new(@"\bkind\s+(function|method|field|any)\s*[;]", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    private static readonly Regex FieldTypeRe = new(@"\b(?:field_type|field_value_type|value_type|type)\s+(bool|int32|float|double)\s*[;]", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    private static readonly Regex FieldValueRe = new(@"\b(?:field_value|value)\s+([^;\r\n]+)\s*[;]", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    private static readonly Regex FieldUpdateRe = new(@"\b(?:update|field_update_policy|update_policy)\s+(once|always)\s*[;]", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    private static readonly Regex FieldInstancePtrRe = new(@"\binstance_ptr\s+(0x[0-9a-fA-F]+|\d+)\s*[;]", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    private static readonly Regex FieldIntervalMsRe = new(@"\binterval_ms\s+(\d+)\s*[;]", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     public static void SkipUtf8Bom(ref ReadOnlySpan<byte> bytes)
     {
@@ -260,6 +300,12 @@ public static class LizardHooksConfigParser
             };
 
             def.ParamCount = DefaultParamCountFromSignature(def.Signature);
+            def.Kind = LizardHookTargetKind.Any;
+            def.FieldValueType = LizardFieldValueType.Int32;
+            def.FieldUpdatePolicy = LizardFieldUpdatePolicy.Always;
+            def.FieldValue = "0";
+            def.FieldInstancePtr = 0;
+            def.FieldIntervalMs = 250;
             def.EnabledOnStart = true;
             def.ReturnLiteral = "false";
             def.LogLine = "";
@@ -280,6 +326,60 @@ public static class LizardHooksConfigParser
             var em = EnabledRe.Match(body);
             if (em.Success)
                 def.EnabledOnStart = em.Groups[2].Value == "true";
+
+            var km = KindRe.Match(body);
+            if (km.Success)
+            {
+                def.Kind = km.Groups[1].Value.Trim().ToLowerInvariant() switch
+                {
+                    "function" => LizardHookTargetKind.Function,
+                    "method" => LizardHookTargetKind.Method,
+                    "field" => LizardHookTargetKind.Field,
+                    _ => LizardHookTargetKind.Any
+                };
+            }
+
+            var ftr = FieldTypeRe.Match(body);
+            if (ftr.Success)
+            {
+                def.FieldValueType = ftr.Groups[1].Value.Trim().ToLowerInvariant() switch
+                {
+                    "bool" => LizardFieldValueType.Bool,
+                    "float" => LizardFieldValueType.Float,
+                    "double" => LizardFieldValueType.Double,
+                    _ => LizardFieldValueType.Int32,
+                };
+            }
+
+            var fvr = FieldValueRe.Match(body);
+            if (fvr.Success)
+                def.FieldValue = fvr.Groups[1].Value.Trim();
+
+            var fur = FieldUpdateRe.Match(body);
+            if (fur.Success)
+                def.FieldUpdatePolicy = string.Equals(fur.Groups[1].Value, "once", StringComparison.OrdinalIgnoreCase)
+                    ? LizardFieldUpdatePolicy.Once
+                    : LizardFieldUpdatePolicy.Always;
+
+            var fpr = FieldInstancePtrRe.Match(body);
+            if (fpr.Success)
+            {
+                var token = fpr.Groups[1].Value.Trim();
+                try
+                {
+                    def.FieldInstancePtr = token.StartsWith("0x", StringComparison.OrdinalIgnoreCase)
+                        ? Convert.ToUInt64(token[2..], 16)
+                        : Convert.ToUInt64(token, CultureInfo.InvariantCulture);
+                }
+                catch
+                {
+                    def.FieldInstancePtr = 0;
+                }
+            }
+
+            var fir = FieldIntervalMsRe.Match(body);
+            if (fir.Success && int.TryParse(fir.Groups[1].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var iv))
+                def.FieldIntervalMs = Math.Clamp(iv, 10, 60000);
 
             var nm = NameRe.Match(body);
             if (nm.Success)
@@ -303,24 +403,62 @@ public static class LizardHooksConfigParser
             var display = string.IsNullOrEmpty(d.DisplayName) ? d.FullName : d.DisplayName;
             sb.Append(d.FullName);
             sb.Append('(');
-            sb.Append(SignatureParamPrototype(d.Signature));
+            sb.Append(d.Kind == LizardHookTargetKind.Field ? "" : SignatureParamPrototype(d.Signature));
             sb.Append(") {\n");
             sb.Append("    name \"");
             sb.Append(EscapeCString(display));
             sb.Append("\";\n");
             sb.Append("    enabled ");
             sb.Append(d.EnabledOnStart ? "true;\n" : "false;\n");
-            sb.Append("    param_count ");
-            sb.Append(d.ParamCount.ToString(CultureInfo.InvariantCulture));
-            sb.Append(";\n");
-            sb.Append("    return ");
-            sb.Append(NormalizeHookReturnLiteral(d.ReturnLiteral));
-            sb.Append(";\n");
-            if (!string.IsNullOrEmpty(d.LogLine))
+            sb.Append("    kind ");
+            sb.Append(d.Kind switch
             {
-                sb.Append("    printf(\"");
-                sb.Append(EscapeCString(d.LogLine));
-                sb.Append("\");\n");
+                LizardHookTargetKind.Function => "function;\n",
+                LizardHookTargetKind.Method => "method;\n",
+                LizardHookTargetKind.Field => "field;\n",
+                _ => "any;\n"
+            });
+            if (d.Kind == LizardHookTargetKind.Field)
+            {
+                sb.Append("    field_type ");
+                sb.Append(d.FieldValueType switch
+                {
+                    LizardFieldValueType.Bool => "bool",
+                    LizardFieldValueType.Float => "float",
+                    LizardFieldValueType.Double => "double",
+                    _ => "int32"
+                });
+                sb.Append(";\n");
+                sb.Append("    value ");
+                sb.Append(string.IsNullOrWhiteSpace(d.FieldValue) ? "0" : d.FieldValue.Trim());
+                sb.Append(";\n");
+                sb.Append("    update ");
+                sb.Append(d.FieldUpdatePolicy == LizardFieldUpdatePolicy.Once ? "once" : "always");
+                sb.Append(";\n");
+                sb.Append("    interval_ms ");
+                sb.Append(Math.Clamp(d.FieldIntervalMs, 10, 60000).ToString(CultureInfo.InvariantCulture));
+                sb.Append(";\n");
+                if (d.FieldInstancePtr != 0)
+                {
+                    sb.Append("    instance_ptr 0x");
+                    sb.Append(d.FieldInstancePtr.ToString("X", CultureInfo.InvariantCulture));
+                    sb.Append(";\n");
+                }
+            }
+            else
+            {
+                sb.Append("    param_count ");
+                sb.Append(d.ParamCount.ToString(CultureInfo.InvariantCulture));
+                sb.Append(";\n");
+                sb.Append("    return ");
+                sb.Append(NormalizeHookReturnLiteral(d.ReturnLiteral));
+                sb.Append(";\n");
+                if (!string.IsNullOrEmpty(d.LogLine))
+                {
+                    sb.Append("    printf(\"");
+                    sb.Append(EscapeCString(d.LogLine));
+                    sb.Append("\");\n");
+                }
             }
 
             sb.Append("}\n\n");

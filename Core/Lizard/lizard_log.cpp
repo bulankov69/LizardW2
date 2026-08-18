@@ -6,12 +6,14 @@
 #include <deque>
 #include <mutex>
 #include <string>
+#include <atomic>
 
 static std::mutex g_sessionMutex;
 static std::deque<std::string> g_sessionLines;
 static constexpr size_t kMaxSessionLines = 4000;
 
 static FILE* g_sessionFile = nullptr;
+static std::atomic<bool> g_sessionEchoToConsole{ true };
 
 HANDLE g_console = nullptr;
 WORD g_colorInfo = FOREGROUND_GREEN | FOREGROUND_BLUE | FOREGROUND_RED | FOREGROUND_INTENSITY;
@@ -74,7 +76,8 @@ static void SessionAppendLinesFromBuffer(const char* buf, bool echoStdout, const
 
         // Never write to FILE* stdout before we own a console: Unity/Win32 GUI builds often have
         // stdout closed or invalid — fputs/fflush here caused process crashes during early bootstrap.
-        if (echoStdout && g_console && g_console != INVALID_HANDLE_VALUE) {
+        if (echoStdout && g_sessionEchoToConsole.load(std::memory_order_relaxed) &&
+            g_console && g_console != INVALID_HANDLE_VALUE) {
             if (echoColor) {
                 SetConsoleTextAttribute(g_console, *echoColor);
             }
@@ -100,6 +103,10 @@ static void AppendSessionVfmt(const WORD* echoColor, const char* fmt, va_list ap
 void LizardGetLogSnapshot(std::vector<std::string>& out) {
     std::lock_guard<std::mutex> lock(g_sessionMutex);
     out.assign(g_sessionLines.begin(), g_sessionLines.end());
+}
+
+void LizardSetSessionConsoleEchoEnabled(bool enabled) {
+    g_sessionEchoToConsole.store(enabled, std::memory_order_relaxed);
 }
 
 void LizardLogf(WORD color, const char* fmt, ...) {

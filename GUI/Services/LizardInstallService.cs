@@ -153,6 +153,18 @@ public sealed class LizardInstallService
             TryDeleteFile(path);
         }
 
+        // Also clean session logs produced by Lizard in the game directory.
+        TryDeleteFile(Path.Combine(game.GameRoot, "LizardSession.log"));
+        try
+        {
+            foreach (var logPath in Directory.EnumerateFiles(game.GameRoot, "LizardSession.log.*", SearchOption.TopDirectoryOnly))
+                TryDeleteFile(logPath);
+        }
+        catch
+        {
+            // best-effort
+        }
+
         if (removeHooks)
         {
             var hooks = Path.Combine(game.GameRoot, "LizardHooks.txt");

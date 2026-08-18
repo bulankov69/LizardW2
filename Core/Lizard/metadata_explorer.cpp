@@ -13,6 +13,10 @@ typedef void* (*mono_signature_get_params_t)(void* signature, void** iter);
 typedef void* (*mono_signature_get_return_type_t)(void* signature);
 typedef char* (*mono_type_get_name_t)(void* type);
 typedef void (*mono_free_t)(void* ptr);
+typedef void* (*mono_class_get_fields_t)(void* klass, void** iter);
+typedef const char* (*mono_field_get_name_t)(void* field);
+typedef void* (*mono_field_get_type_t)(void* field);
+typedef uint32_t (*mono_field_get_flags_t)(void* field);
 
 static bool SearchMonoMethodsForExplorerRuntime(
     const std::string& needle,
@@ -58,9 +62,18 @@ static bool SearchMonoMethodsForExplorerRuntime(
         (mono_type_get_name_t)GetProcAddress(mono, "mono_type_get_name");
     mono_free_t mono_free =
         (mono_free_t)GetProcAddress(mono, "mono_free");
+    mono_class_get_fields_t mono_class_get_fields =
+        (mono_class_get_fields_t)GetProcAddress(mono, "mono_class_get_fields");
+    mono_field_get_name_t mono_field_get_name =
+        (mono_field_get_name_t)GetProcAddress(mono, "mono_field_get_name");
+    mono_field_get_type_t mono_field_get_type =
+        (mono_field_get_type_t)GetProcAddress(mono, "mono_field_get_type");
+    mono_field_get_flags_t mono_field_get_flags =
+        (mono_field_get_flags_t)GetProcAddress(mono, "mono_field_get_flags");
 
     if (!mono_image_get_table_rows || !mono_class_get || !mono_class_get_name || !mono_class_get_namespace ||
-        !mono_signature_get_params || !mono_signature_get_return_type || !mono_type_get_name) {
+        !mono_signature_get_params || !mono_signature_get_return_type || !mono_type_get_name ||
+        !mono_class_get_fields || !mono_field_get_name || !mono_field_get_type || !mono_field_get_flags) {
         if (errorMessage) *errorMessage = "Required Mono Explorer exports are unavailable.";
         return false;
     }
@@ -125,6 +138,10 @@ static bool SearchMonoMethodsForExplorerRuntime(
                 hit.returnType = std::move(retType);
                 hit.qualifiedMethod = classFull + "::" + mn;
                 hit.paramList = std::move(params);
+                uint32_t iflags = 0;
+                uint32_t flags = api.method_get_flags(method, &iflags);
+                hit.isStatic = (flags & 0x0010u) != 0;
+                hit.memberKind = "function";
                 void* compiled = api.compile_method(method);
                 if (compiled) {
                     char buf[64];
@@ -133,6 +150,28 @@ static bool SearchMonoMethodsForExplorerRuntime(
                 } else {
                     hit.rvaText = "ADDR=?";
                 }
+                outLines.push_back(std::move(hit));
+            }
+
+            void* fiter = nullptr;
+            while ((int)outLines.size() < maxResults) {
+                void* field = mono_class_get_fields(klass, &fiter);
+                if (!field) break;
+                const char* fn = mono_field_get_name(field);
+                if (!fn || !MetadataExplorerNeedleMatches(classFull, fn, needle.c_str())) continue;
+                std::string fieldType = "System.Object";
+                if (void* ft = mono_field_get_type(field)) {
+                    char* fname = mono_type_get_name(ft);
+                    if (fname && fname[0]) fieldType = fname;
+                    if (fname && mono_free) mono_free(fname);
+                }
+                ExplorerMethodHit hit;
+                hit.returnType = std::move(fieldType);
+                hit.qualifiedMethod = classFull + "::" + fn;
+                hit.paramList.clear();
+                hit.rvaText = "FIELD";
+                hit.isStatic = (mono_field_get_flags(field) & 0x0010u) != 0;
+                hit.memberKind = "field";
                 outLines.push_back(std::move(hit));
             }
         }

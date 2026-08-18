@@ -183,7 +183,10 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" MinHeight="180" />
                         </Grid.RowDefinitions>
-                        <WrapPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,8">
+                        <WrapPanel Grid.Row="0"
+                                   Orientation="Horizontal"
+                                   Margin="0,0,0,0"
+                                   Visibility="Collapsed">
                             <Button x:Name="SaveConfigButton"
                                     Click="SaveConfig_Click"
                                     Style="{StaticResource Ui.Button.Primary}"
@@ -292,49 +295,90 @@
                                                      Style="{StaticResource Ui.Field}"
                                                      Margin="0,0,0,14" />
 
-                                            <TextBlock x:Name="HookSignatureCaptionLabel"
-                                                       Style="{StaticResource Ui.Text.Caption}"
-                                                       Margin="0,0,0,6" />
-                                            <ComboBox x:Name="HookSignatureCombo"
-                                                      Style="{StaticResource Ui.Combo}"
-                                                      Margin="0,0,0,14"
-                                                      SelectionChanged="HookSignatureCombo_SelectionChanged" />
+                                            <StackPanel x:Name="MethodEditorPanel">
+                                                <TextBlock x:Name="HookSignatureCaptionLabel"
+                                                           Style="{StaticResource Ui.Text.Caption}"
+                                                           Margin="0,0,0,6" />
+                                                <ComboBox x:Name="HookSignatureCombo"
+                                                          Style="{StaticResource Ui.Combo}"
+                                                          Margin="0,0,0,14"
+                                                          SelectionChanged="HookSignatureCombo_SelectionChanged" />
 
-                                            <TextBlock x:Name="HookParamCountCaptionLabel"
-                                                       Style="{StaticResource Ui.Text.Caption}"
-                                                       Margin="0,0,0,6" />
-                                            <TextBox x:Name="HookParamCountBox"
-                                                     Style="{StaticResource Ui.Field}"
-                                                     Width="104"
-                                                     HorizontalAlignment="Left"
-                                                     Margin="0,0,0,14" />
+                                                <TextBlock x:Name="HookParamCountCaptionLabel"
+                                                           Style="{StaticResource Ui.Text.Caption}"
+                                                           Margin="0,0,0,6" />
+                                                <TextBox x:Name="HookParamCountBox"
+                                                         Style="{StaticResource Ui.Field}"
+                                                         Width="104"
+                                                         HorizontalAlignment="Left"
+                                                         Margin="0,0,0,14" />
 
-                                            <TextBlock x:Name="HookReturnCaptionLabel"
-                                                       Style="{StaticResource Ui.Text.Caption}"
-                                                       Margin="0,0,0,6" />
-                                            <TextBox x:Name="HookReturnLiteralBox"
-                                                     Style="{StaticResource Ui.Field}"
-                                                     Width="120"
-                                                     HorizontalAlignment="Left"
-                                                     Margin="0,0,0,6"
-                                                     MaxLength="24" />
-                                            <TextBlock x:Name="HookReturnHintText"
-                                                       Style="{StaticResource Ui.Text.Muted}"
-                                                       FontSize="11"
-                                                       Margin="0,0,0,14"
-                                                       TextWrapping="Wrap"
-                                                       Opacity="0.92" />
+                                                <TextBlock x:Name="HookReturnCaptionLabel"
+                                                           Style="{StaticResource Ui.Text.Caption}"
+                                                           Margin="0,0,0,6" />
+                                                <TextBox x:Name="HookReturnLiteralBox"
+                                                         Style="{StaticResource Ui.Field}"
+                                                         Width="120"
+                                                         HorizontalAlignment="Left"
+                                                         Margin="0,0,0,6"
+                                                         MaxLength="24" />
+                                                <TextBlock x:Name="HookReturnHintText"
+                                                           Style="{StaticResource Ui.Text.Muted}"
+                                                           FontSize="11"
+                                                           Margin="0,0,0,14"
+                                                           TextWrapping="Wrap"
+                                                           Opacity="0.92" />
 
-                                            <TextBlock x:Name="HookLogLineCaptionLabel"
-                                                       Style="{StaticResource Ui.Text.Caption}"
-                                                       Margin="0,0,0,6" />
-                                            <TextBox x:Name="HookLogLineBox"
-                                                     Style="{StaticResource Ui.Field}"
-                                                     Margin="0,0,8,12"
-                                                     MinHeight="64"
-                                                     AcceptsReturn="True"
-                                                     TextWrapping="Wrap"
-                                                     VerticalScrollBarVisibility="Auto" />
+                                                <TextBlock x:Name="HookLogLineCaptionLabel"
+                                                           Style="{StaticResource Ui.Text.Caption}"
+                                                           Margin="0,0,0,6" />
+                                                <TextBox x:Name="HookLogLineBox"
+                                                         Style="{StaticResource Ui.Field}"
+                                                         Margin="0,0,8,12"
+                                                         MinHeight="64"
+                                                         AcceptsReturn="True"
+                                                         TextWrapping="Wrap"
+                                                         VerticalScrollBarVisibility="Auto" />
+                                            </StackPanel>
+
+                                            <StackPanel x:Name="FieldEditorPanel" Visibility="Collapsed">
+                                                <TextBlock x:Name="HookFieldTypeCaptionLabel"
+                                                           Style="{StaticResource Ui.Text.Caption}"
+                                                           Margin="0,0,0,6" />
+                                                <ComboBox x:Name="HookFieldTypeCombo"
+                                                          Style="{StaticResource Ui.Combo}"
+                                                          Margin="0,0,0,14" />
+
+                                                <TextBlock x:Name="HookFieldValueCaptionLabel"
+                                                           Style="{StaticResource Ui.Text.Caption}"
+                                                           Margin="0,0,0,6" />
+                                                <TextBox x:Name="HookFieldValueBox"
+                                                         Style="{StaticResource Ui.Field}"
+                                                         Margin="0,0,0,14" />
+
+                                                <TextBlock x:Name="HookFieldUpdateCaptionLabel"
+                                                           Style="{StaticResource Ui.Text.Caption}"
+                                                           Margin="0,0,0,6" />
+                                                <ComboBox x:Name="HookFieldUpdateCombo"
+                                                          Style="{StaticResource Ui.Combo}"
+                                                          Margin="0,0,0,14" />
+
+                                                <TextBlock x:Name="HookFieldIntervalCaptionLabel"
+                                                           Style="{StaticResource Ui.Text.Caption}"
+                                                           Margin="0,0,0,6" />
+                                                <TextBox x:Name="HookFieldIntervalBox"
+                                                         Style="{StaticResource Ui.Field}"
+                                                         Width="120"
+                                                         HorizontalAlignment="Left"
+                                                         Margin="0,0,0,14" />
+
+                                                <TextBlock x:Name="HookFieldInstancePtrCaptionLabel"
+                                                           Style="{StaticResource Ui.Text.Caption}"
+                                                           Margin="0,0,0,6" />
+                                                <TextBox x:Name="HookFieldInstancePtrBox"
+                                                         Style="{StaticResource Ui.Field}"
+                                                         Margin="0,0,0,12" />
+                                            </StackPanel>
                                         </StackPanel>
                                     </ScrollViewer>
                                 </Grid>
@@ -349,6 +393,7 @@
                                      FontFamily="Cascadia Mono,Consolas"
                                      FontSize="12"
                                      TextWrapping="Wrap"
+                                     TextChanged="ConfigEditorBox_TextChanged"
                                      Visibility="Collapsed" />
                         </Grid>
                     </Grid>
@@ -382,6 +427,7 @@
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <TextBox x:Name="ExplorerQueryBox"
                                      Grid.Column="0"
@@ -390,8 +436,22 @@
                                      VerticalContentAlignment="Center"
                                      MinHeight="36"
                                      KeyDown="ExplorerQueryBox_KeyDown" />
+                            <StackPanel Grid.Column="1"
+                                        Orientation="Horizontal"
+                                        VerticalAlignment="Center"
+                                        Margin="0,0,10,0">
+                                <TextBlock x:Name="ExplorerMemberFilterLabel"
+                                           VerticalAlignment="Center"
+                                           Style="{StaticResource Ui.Text.Caption}"
+                                           Margin="0,0,6,0" />
+                                <ComboBox x:Name="ExplorerMemberFilterCombo"
+                                          Style="{StaticResource Ui.Combo}"
+                                          Width="120"
+                                          MinHeight="36"
+                                          SelectionChanged="ExplorerMemberFilterCombo_SelectionChanged" />
+                            </StackPanel>
                             <Button x:Name="ExplorerSearchButton"
-                                    Grid.Column="1"
+                                    Grid.Column="2"
                                     Click="ExplorerSearch_Click"
                                     Style="{StaticResource Ui.Button.Primary}"
                                     MinWidth="120"
@@ -573,6 +633,10 @@
                                     Margin="0,0,0,8">
                             <Button x:Name="RefreshLogsButton"
                                     Click="RefreshLogs_Click"
+                                    Style="{StaticResource Ui.Button.Secondary}"
+                                    Margin="0,0,10,0" />
+                            <Button x:Name="ClearLogsButton"
+                                    Click="ClearLogs_Click"
                                     Style="{StaticResource Ui.Button.Secondary}"
                                     Margin="0,0,10,0" />
                             <Button x:Name="OpenLogFolderButton"

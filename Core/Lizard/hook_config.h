@@ -12,12 +12,37 @@ enum class HookSignature {
     BoolThis5,
 };
 
+enum class HookTargetKind {
+    Any,
+    Function,
+    Method,
+    Field,
+};
+
+enum class FieldValueType {
+    Bool,
+    Int32,
+    Float,
+    Double,
+};
+
+enum class FieldUpdatePolicy {
+    Once,
+    Always,
+};
+
 struct HookDefinition {
     std::string display_name;
     std::string full_name;
     std::string namespaze;
     std::string class_name;
     std::string method_name;
+    HookTargetKind kind = HookTargetKind::Any;
+    FieldValueType field_value_type = FieldValueType::Int32;
+    FieldUpdatePolicy field_update_policy = FieldUpdatePolicy::Always;
+    std::string field_value = "0";
+    uintptr_t field_instance_ptr = 0;
+    int field_interval_ms = 250;
     int param_count = 0;
     HookSignature signature = HookSignature::BoolThisMethod;
     bool enabled_on_start = true;
@@ -55,3 +80,9 @@ bool CreateHookWithResolvedOffset(const char* hookName, uintptr_t offset, void* 
 
 /// Disable hooks, remove registered targets, clear target set (before rebuilding hooks).
 void LizardHooks_RehookPreamble();
+
+/// Records observed __this pointer for a hooked slot (used for field auto-instance lookup).
+void LizardObserveInstanceForSlot(int slot, uintptr_t instancePtr);
+
+/// Returns last observed instance pointer for class key "<namespace>.<class>" or "<class>".
+bool LizardTryGetObservedInstanceForClass(const char* namespaze, const char* className, uintptr_t& outInstancePtr);

@@ -24,6 +24,8 @@ public sealed class ExplorerHitRowViewModel : INotifyPropertyChanged
     public string QualifiedMethod => Hit.QualifiedMethod;
     public string ParamList => Hit.ParamList;
     public string RvaText => Hit.RvaText;
+    public bool IsField => string.Equals(Hit.MemberKind, "field", StringComparison.OrdinalIgnoreCase);
+    public bool CanToggleConfig => true;
 
     public bool IsInConfig => _fullNameInConfig(HookFullName);
 
@@ -35,6 +37,8 @@ public sealed class ExplorerHitRowViewModel : INotifyPropertyChanged
     {
         OnPropertyChanged(nameof(IsInConfig));
         OnPropertyChanged(nameof(ConfigToggleGlyph));
+        OnPropertyChanged(nameof(IsField));
+        OnPropertyChanged(nameof(CanToggleConfig));
     }
 
     private void OnPropertyChanged([CallerMemberName] string? name = null) =>

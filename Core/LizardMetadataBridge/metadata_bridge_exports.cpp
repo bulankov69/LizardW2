@@ -59,6 +59,10 @@ std::string HitsToJson(const std::vector<ExplorerMethodHit>& hits) {
         j += JsonEscape(hits[i].paramList);
         j += "\",\"rvaText\":\"";
         j += JsonEscape(hits[i].rvaText);
+        j += "\",\"isStatic\":";
+        j += hits[i].isStatic ? "true" : "false";
+        j += ",\"memberKind\":\"";
+        j += JsonEscape(hits[i].memberKind);
         j += "\"}";
     }
     j += ']';
