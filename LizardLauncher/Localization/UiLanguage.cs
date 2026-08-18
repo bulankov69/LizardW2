@@ -1,4 +1,4 @@
-namespace LizardInstaller.Localization;
+namespace LizardLauncher.Localization;
 
 public enum UiLanguage
 {

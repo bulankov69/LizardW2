@@ -1,17 +1,17 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Navigation;
-using LizardInstaller.Localization;
-using LizardInstaller.Models;
-using LizardInstaller.Services;
-using LizardInstaller.Views;
+using LizardLauncher.Localization;
+using LizardLauncher.Models;
+using LizardLauncher.Services;
+using LizardLauncher.Views;
 
-namespace LizardInstaller;
+namespace LizardLauncher;
 
-public partial class MainWindow : Window, IInstallerShell
+public partial class MainWindow : Window, ILauncherShell
 {
     private readonly ObservableCollection<GameCandidate> _games = new();
     private readonly LizardInstallService _install = new();

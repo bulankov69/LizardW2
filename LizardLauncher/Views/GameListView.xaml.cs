@@ -3,16 +3,16 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using LizardInstaller.Localization;
-using LizardInstaller.Models;
-using LizardInstaller.Services;
+using LizardLauncher.Localization;
+using LizardLauncher.Models;
+using LizardLauncher.Services;
 using WinForms = System.Windows.Forms;
 
-namespace LizardInstaller.Views;
+namespace LizardLauncher.Views;
 
 public partial class GameListView : System.Windows.Controls.UserControl
 {
-    public IInstallerShell? Shell { get; set; }
+    public ILauncherShell? Shell { get; set; }
 
     public GameListView()
     {

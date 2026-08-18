@@ -1,8 +1,15 @@
-namespace LizardInstaller.Localization;
+namespace LizardLauncher.Localization;
 
 internal static class LanguageStorage
 {
-    private static string FilePath =>
+    private static string LauncherLangPath =>
+        Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "LizardW2Hack",
+            "launcher.lang");
+
+    /// <summary>Legacy filename from older builds; still read if launcher.lang is absent.</summary>
+    private static string LegacyInstallerLangPath =>
         Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "LizardW2Hack",
@@ -12,9 +19,10 @@ internal static class LanguageStorage
     {
         try
         {
-            if (!File.Exists(FilePath))
+            var path = File.Exists(LauncherLangPath) ? LauncherLangPath : LegacyInstallerLangPath;
+            if (!File.Exists(path))
                 return null;
-            var text = File.ReadAllText(FilePath).Trim().ToLowerInvariant();
+            var text = File.ReadAllText(path).Trim().ToLowerInvariant();
             return text switch
             {
                 "ru" or "russian" => UiLanguage.Russian,
@@ -32,10 +40,10 @@ internal static class LanguageStorage
     {
         try
         {
-            var dir = Path.GetDirectoryName(FilePath);
+            var dir = Path.GetDirectoryName(LauncherLangPath);
             if (!string.IsNullOrEmpty(dir))
                 Directory.CreateDirectory(dir);
-            File.WriteAllText(FilePath, lang == UiLanguage.Russian ? "ru" : "en");
+            File.WriteAllText(LauncherLangPath, lang == UiLanguage.Russian ? "ru" : "en");
         }
         catch { }
     }

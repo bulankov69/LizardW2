@@ -1,4 +1,4 @@
-namespace LizardInstaller.Services;
+namespace LizardLauncher.Services;
 
 internal static class PeImage
 {

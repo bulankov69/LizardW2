@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace LizardInstaller.Services;
+namespace LizardLauncher.Services;
 
 internal static class SteamLibraryPaths
 {

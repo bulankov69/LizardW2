@@ -1,6 +1,6 @@
-using LizardInstaller.Localization;
+using LizardLauncher.Localization;
 
-namespace LizardInstaller.Services;
+namespace LizardLauncher.Services;
 
 public static class Il2CppMetadataReader
 {

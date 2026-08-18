@@ -1,20 +1,20 @@
-namespace LizardInstaller.Localization;
+namespace LizardLauncher.Localization;
 
 public static class Ui
 {
     private static readonly Dictionary<string, (string En, string Ru)> Map = new()
     {
         ["Window.Title"] = (
-            "LizardW2Hack — installer",
-            "LizardW2Hack — установщик"),
+            "LizardW2Hack — launcher",
+            "LizardW2Hack — лаунчер"),
 
         ["Intro"] = (
             "Il2CPP Unity: finds games with GameAssembly.dll and global-metadata.dat. Doorstop files from Release\\x64 or Release\\x86 are copied next to the game .exe.",
             "Il2CPP Unity: поиск игр с GameAssembly.dll и global-metadata.dat. Рядом с .exe копируются файлы Doorstop из Release\\x64 или Release\\x86."),
 
         ["List.Hint"] = (
-            "Click a game in the list to open its page (install, logs, LizardHooks.txt).",
-            "Нажмите на игру в списке, чтобы открыть страницу (установка, логи, LizardHooks.txt)."),
+            "Click a game in the list to open its page (install, launch, logs, LizardHooks.txt).",
+            "Нажмите на игру в списке, чтобы открыть страницу (установка, запуск, логи, LizardHooks.txt)."),
 
         ["Btn.Back"] = (
             "← Back to list",
@@ -81,8 +81,20 @@ public static class Ui
             "LizardHooks.txt ещё нет. Можно вставить текст и сохранить, или установить мод с копированием из примера."),
 
         ["Msg.ExampleMissing"] = (
-            "LizardHooks.txt.example was not found next to the installer.",
-            "Рядом с установщиком не найден LizardHooks.txt.example."),
+            "LizardHooks.txt.example was not found next to the launcher.",
+            "Рядом с лаунчером не найден LizardHooks.txt.example."),
+
+        ["Btn.LaunchGame"] = (
+            "Launch game",
+            "Запустить игру"),
+
+        ["Msg.LaunchError"] = (
+            "Could not start the game: {0}",
+            "Не удалось запустить игру: {0}"),
+
+        ["Msg.ExeMissing"] = (
+            "Game executable not found.",
+            "Исполняемый файл игры не найден."),
 
         ["Btn.Scan"] = (
             "Scan disks (Steam / Epic / GOG)",

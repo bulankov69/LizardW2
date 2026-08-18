@@ -7,7 +7,7 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Lizard", "Lizard\Lizard.vcx
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DoorstopBootstrap", "DoorstopBootstrap\DoorstopBootstrap.csproj", "{822DCCA9-E6D4-4B26-BE29-A6F0C1F5C2D9}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LizardInstaller", "LizardInstaller\LizardInstaller.csproj", "{8372F7EA-08C0-4538-A6C0-A95DEE3AFD7F}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LizardLauncher", "LizardLauncher\LizardLauncher.csproj", "{8372F7EA-08C0-4538-A6C0-A95DEE3AFD7F}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution

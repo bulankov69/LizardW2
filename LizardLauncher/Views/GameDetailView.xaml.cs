@@ -3,15 +3,15 @@ using System.IO;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
-using LizardInstaller.Localization;
-using LizardInstaller.Models;
-using LizardInstaller.Services;
+using LizardLauncher.Localization;
+using LizardLauncher.Models;
+using LizardLauncher.Services;
 
-namespace LizardInstaller.Views;
+namespace LizardLauncher.Views;
 
 public partial class GameDetailView : System.Windows.Controls.UserControl
 {
-    public IInstallerShell? Shell { get; set; }
+    public ILauncherShell? Shell { get; set; }
 
     private GameCandidate? _game;
     private const int LogTailMaxBytes = 384000;
@@ -60,6 +60,7 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         BackButton.Content = Ui.T("Btn.Back");
         InstallButton.Content = Ui.T("Btn.Install");
         UninstallButton.Content = Ui.T("Btn.Uninstall");
+        LaunchGameButton.Content = Ui.T("Btn.LaunchGame");
         CopyHooksCheck.Content = Ui.T("Chk.CopyHooks");
         RemoveHooksCheck.Content = Ui.T("Chk.RemoveHooks");
         SummaryPathLabel.Text = Ui.T("Details.Folder");
@@ -90,9 +91,40 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         SummaryCompatBox.Text =
             $"{g.CompatibilitySummary}\n{Ui.Format("Details.ProcessArch", g.Architecture)}\n{Ui.T("Details.Il2Cpp")}";
         InstallButton.IsEnabled = g.IsIl2Cpp;
+        LaunchGameButton.IsEnabled =
+            !string.IsNullOrWhiteSpace(g.ExePath) && File.Exists(g.ExePath);
     }
 
     private void Back_Click(object sender, RoutedEventArgs e) => Shell?.BackToList();
+
+    private void LaunchGame_Click(object sender, RoutedEventArgs e)
+    {
+        if (_game is not { } game)
+            return;
+
+        if (string.IsNullOrWhiteSpace(game.ExePath) || !File.Exists(game.ExePath))
+        {
+            System.Windows.MessageBox.Show(Window.GetWindow(this), Ui.T("Msg.ExeMissing"), Ui.T("Msg.Error"),
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        try
+        {
+            var workDir = Path.GetDirectoryName(game.ExePath);
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = game.ExePath,
+                WorkingDirectory = string.IsNullOrEmpty(workDir) ? game.GameRoot : workDir,
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            System.Windows.MessageBox.Show(Window.GetWindow(this), Ui.Format("Msg.LaunchError", ex.Message),
+                Ui.T("Msg.Error"), MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
 
     private void Install_Click(object sender, RoutedEventArgs e)
     {

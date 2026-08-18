@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -7,7 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
-    <RootNamespace>LizardInstaller</RootNamespace>
+    <RootNamespace>LizardLauncher</RootNamespace>
     <AssemblyName>LizardW2Hack</AssemblyName>
     <ApplicationTitle>LizardW2Hack</ApplicationTitle>
     <LangVersion>latest</LangVersion>

@@ -1,10 +1,10 @@
 using System.Collections.ObjectModel;
-using LizardInstaller.Models;
-using LizardInstaller.Services;
+using LizardLauncher.Models;
+using LizardLauncher.Services;
 
-namespace LizardInstaller;
+namespace LizardLauncher;
 
-public interface IInstallerShell
+public interface ILauncherShell
 {
     ObservableCollection<GameCandidate> Games { get; }
     LizardInstallService InstallService { get; }

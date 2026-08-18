@@ -1,6 +1,6 @@
-using LizardInstaller.Localization;
+using LizardLauncher.Localization;
 
-namespace LizardInstaller.Models;
+namespace LizardLauncher.Models;
 
 public sealed class GameCandidate
 {

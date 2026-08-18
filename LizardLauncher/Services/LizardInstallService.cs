@@ -1,7 +1,7 @@
-using LizardInstaller.Localization;
-using LizardInstaller.Models;
+using LizardLauncher.Localization;
+using LizardLauncher.Models;
 
-namespace LizardInstaller.Services;
+namespace LizardLauncher.Services;
 
 public sealed class LizardInstallService
 {

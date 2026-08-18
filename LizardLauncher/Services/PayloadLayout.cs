@@ -1,4 +1,4 @@
-namespace LizardInstaller.Services;
+namespace LizardLauncher.Services;
 
 public static class PayloadLayout
 {

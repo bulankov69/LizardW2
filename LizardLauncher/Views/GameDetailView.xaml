@@ -1,4 +1,4 @@
-<UserControl x:Class="LizardInstaller.Views.GameDetailView"
+<UserControl x:Class="LizardLauncher.Views.GameDetailView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              Background="Transparent">
@@ -52,6 +52,11 @@
                     <Button x:Name="UninstallButton"
                             Click="Uninstall_Click"
                             Style="{StaticResource Ui.Button.Danger}"
+                            MinWidth="120"
+                            Margin="0,0,10,0" />
+                    <Button x:Name="LaunchGameButton"
+                            Click="LaunchGame_Click"
+                            Style="{StaticResource Ui.Button.Secondary}"
                             MinWidth="120"
                             Margin="0,0,16,0" />
                     <CheckBox x:Name="CopyHooksCheck"

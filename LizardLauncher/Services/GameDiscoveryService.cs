@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
-using LizardInstaller.Models;
+using LizardLauncher.Models;
 
-namespace LizardInstaller.Services;
+namespace LizardLauncher.Services;
 
 public sealed class GameDiscoveryService
 {
