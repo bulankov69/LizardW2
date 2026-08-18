@@ -49,7 +49,10 @@
             </StackPanel>
         </StackPanel>
 
-        <TextBlock x:Name="PayloadStatusText" DockPanel.Dock="Bottom" TextWrapping="Wrap" Margin="0,8,0,0" FontSize="12" />
+        <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+            <TextBlock x:Name="PayloadStatusText" TextWrapping="Wrap" FontSize="12" />
+            <TextBlock x:Name="GithubFooter" Margin="0,6,0,0" FontSize="12" TextWrapping="Wrap" />
+        </StackPanel>
 
         <Grid>
             <Grid.ColumnDefinitions>

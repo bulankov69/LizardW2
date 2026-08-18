@@ -40,6 +40,18 @@ public static class Ui
             "Language:",
             "Язык:"),
 
+        ["Github.Prefix"] = (
+            "GitHub:",
+            "GitHub:"),
+
+        ["Github.AuthorTooltip"] = (
+            "https://github.com/PotJoke",
+            "https://github.com/PotJoke"),
+
+        ["Github.RepoTooltip"] = (
+            "https://github.com/PotJoke/LizardW2Hack",
+            "https://github.com/PotJoke/LizardW2Hack"),
+
         ["Col.Game"] = (
             "Game",
             "Игра"),

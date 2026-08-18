@@ -1,7 +1,10 @@
 ﻿using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
+using System.Windows.Navigation;
 using LizardInstaller.Localization;
 using LizardInstaller.Models;
 using LizardInstaller.Services;
@@ -77,6 +80,38 @@ public partial class MainWindow : Window
 
         if (GamesList.View is GridView gv)
             SetGridViewHeaders(gv);
+
+        BuildGithubFooter();
+    }
+
+    private void BuildGithubFooter()
+    {
+        const string authorUrl = "https://github.com/PotJoke";
+        const string repoUrl = "https://github.com/PotJoke/LizardW2Hack";
+
+        GithubFooter.Inlines.Clear();
+        GithubFooter.Inlines.Add(new Run(Ui.T("Github.Prefix") + " "));
+        var linkAuthor = new Hyperlink(new Run("PotJoke"))
+        {
+            NavigateUri = new Uri(authorUrl)
+        };
+        linkAuthor.ToolTip = Ui.T("Github.AuthorTooltip");
+        linkAuthor.RequestNavigate += Github_RequestNavigate;
+        GithubFooter.Inlines.Add(linkAuthor);
+        GithubFooter.Inlines.Add(new Run(" · "));
+        var linkRepo = new Hyperlink(new Run("LizardW2Hack"))
+        {
+            NavigateUri = new Uri(repoUrl)
+        };
+        linkRepo.ToolTip = Ui.T("Github.RepoTooltip");
+        linkRepo.RequestNavigate += Github_RequestNavigate;
+        GithubFooter.Inlines.Add(linkRepo);
+    }
+
+    private static void Github_RequestNavigate(object sender, RequestNavigateEventArgs e)
+    {
+        e.Handled = true;
+        Process.Start(new ProcessStartInfo(e.Uri!.AbsoluteUri) { UseShellExecute = true });
     }
 
     private static void SetGridViewHeaders(GridView gv)
