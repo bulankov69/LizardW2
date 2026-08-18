@@ -1,6 +1,9 @@
 #include "pch.h"
 #include "metadata_explorer.h"
 
+thread_local const Il2CppGlobalMetadataHeader* s_il2cppMetaLayoutHdr = nullptr;
+thread_local int32_t s_il2cppMetaLayoutVer = 0;
+
 typedef uint32_t(*mono_image_get_table_rows_t)(void* image, int table_id);
 typedef void* (*mono_class_get_t)(void* image, uint32_t type_token);
 typedef const char* (*mono_class_get_name_t)(void* klass);
@@ -91,7 +94,7 @@ static bool SearchMonoMethodsForExplorerRuntime(
                 void* method = api.class_get_methods(klass, &iter);
                 if (!method) break;
                 const char* mn = api.method_get_name(method);
-                if (!mn || !AsciiSubstringCi(mn, needle.c_str())) continue;
+                if (!mn || !MetadataExplorerNeedleMatches(classFull, mn, needle.c_str())) continue;
 
                 void* sig = api.method_signature(method);
                 if (!sig) continue;
@@ -144,9 +147,18 @@ bool RunMetadataMethodSearch(
     std::vector<ExplorerMethodHit>& outLines,
     std::string* errorMessage
 ) {
+    outLines.clear();
+    size_t qs = needle.find_first_not_of(" \t\r\n");
+    if (qs == std::string::npos) {
+        if (errorMessage) *errorMessage = "Search query is empty.";
+        return false;
+    }
+    size_t qe = needle.find_last_not_of(" \t\r\n");
+    const std::string q = needle.substr(qs, qe - qs + 1);
+
     GameRuntimeMode mode = DetectGameRuntimeMode();
     if (mode == GameRuntimeMode::Mono) {
-        return SearchMonoMethodsForExplorerRuntime(needle, maxResults, outLines, errorMessage);
+        return SearchMonoMethodsForExplorerRuntime(q, maxResults, outLines, errorMessage);
     }
     if (mode != GameRuntimeMode::Il2Cpp) {
         if (errorMessage) {
@@ -184,9 +196,12 @@ bool RunMetadataMethodSearch(
     if (!g_gameAssemblyPath.empty())
         ReadAllBytes(g_gameAssemblyPath, gameAssembly);
 
-    if (!SearchMetadataMethodsForExplorer(metadata, gameAssembly, needle.c_str(), maxResults, outLines)) {
+    if (!SearchMetadataMethodsForExplorer(metadata, gameAssembly, q.c_str(), maxResults, outLines)) {
         return fail("Metadata parse failed (bad sanity/version or size mismatch). File may be encrypted or from an unsupported Unity layout.");
     }
+
+    if (outLines.empty())
+        ExplorerLogZeroHitDiagnostics(metadata, q.c_str());
 
     if (errorMessage) errorMessage->clear();
     return true;

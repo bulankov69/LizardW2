@@ -393,6 +393,15 @@ static DWORD WINAPI ThreadMain(LPVOID /*param*/) {
         LizardSessionLogf(g_colorInfo, "[Resolver] global-metadata path: %s\n", g_globalMetadataPath.c_str());
         LizardSessionLogf(g_colorInfo, "[Resolver] GameAssembly path: %s\n", g_gameAssemblyPath.c_str());
         LizardSessionLogf(g_colorInfo, "[Resolver] methodPointers RVA cache/current: 0x%p\n", (void*)g_methodPointersRva);
+
+        HMODULE gaWait = GetModuleHandleA("GameAssembly.dll");
+        if (gaWait) {
+            LizardSessionLogf(g_colorInfo, "[Il2Cpp] Waiting for il2cpp_domain_get() (up to 60s) for runtime resolver fallback...\n");
+            if (WaitForIl2CppDomainReady(gaWait, 60000))
+                LizardSessionLogf(g_colorOk, "[Il2Cpp] Domain ready.\n");
+            else
+                LizardSessionLogf(g_colorWarn, "[Il2Cpp] Domain still null — runtime API fallback may fail until the game finishes IL2CPP init. Retry hooks with R later.\n");
+        }
     } else if (g_runtimeMode == GameRuntimeMode::Mono) {
         HMODULE monoMod = GetMonoModuleHandle();
         LizardSessionLogf(g_colorInfo, "[MonoResolver] module: 0x%p\n", monoMod);
@@ -756,8 +765,11 @@ static DWORD WINAPI ThreadMain(LPVOID /*param*/) {
                 explorerStatus = "Searching...";
                 redraw();
                 std::string searchErr;
-                if (RunMetadataMethodSearch(explorerQuery, 300, explorerResults, &searchErr)) {
-                    explorerStatus = explorerResults.empty() ? "No matches." : "Done.";
+                if (RunMetadataMethodSearch(explorerQuery, 4000, explorerResults, &searchErr)) {
+                    explorerStatus =
+                        explorerResults.empty()
+                            ? "No matches (Explorer accepts ASCII 32-126 only; see session log line [Explorer])."
+                            : "Done.";
                 } else {
                     explorerStatus = searchErr.empty() ? "Search failed." : searchErr;
                     explorerResults.clear();

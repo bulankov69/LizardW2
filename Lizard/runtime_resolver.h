@@ -18,6 +18,24 @@ static GameRuntimeMode DetectGameRuntimeMode() {
     return GameRuntimeMode::Unknown;
 }
 
+// File-based RVA resolution does not need Il2CPP init; runtime fallback (ResolveMethodOffsetFromRuntimeApi) does.
+// Domain appears shortly after GameAssembly loads — poll so hooks resolve without relying only on disk/codegen heuristics.
+static bool WaitForIl2CppDomainReady(HMODULE gameAssembly, DWORD timeoutMs) {
+    if (!gameAssembly || timeoutMs == 0) return false;
+    typedef void* (*il2cpp_domain_get_func)();
+    auto domainGet = (il2cpp_domain_get_func)GetProcAddress(gameAssembly, "il2cpp_domain_get");
+    if (!domainGet) return false;
+
+    const DWORD stepMs = 25;
+    DWORD waited = 0;
+    while (waited < timeoutMs) {
+        if (domainGet()) return true;
+        Sleep(stepMs);
+        waited += stepMs;
+    }
+    return domainGet() != nullptr;
+}
+
 static const char* RuntimeModeToString(GameRuntimeMode mode) {
     switch (mode) {
     case GameRuntimeMode::Il2Cpp: return "Il2CPP";
