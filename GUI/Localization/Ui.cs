@@ -258,6 +258,10 @@ public static class Ui
             "Load example template",
             "Подставить пример из шаблона"),
 
+        ["Btn.RemoveConfigHook"] = (
+            "Remove selected hook",
+            "Удалить выбранный хук"),
+
         ["Chk.ConfigAutoSave"] = (
             "Auto-save config",
             "Автосохранение конфига"),

@@ -152,6 +152,7 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         SaveConfigButton.Content = Ui.T("Btn.SaveConfig");
         ReloadConfigButton.Content = Ui.T("Btn.ReloadConfig");
         FillExampleButton.Content = Ui.T("Btn.FillFromExample");
+        RemoveHookButton.Content = Ui.T("Btn.RemoveConfigHook");
         ConfigRawModeCheck.Content = Ui.T("Config.EditAsPlainText");
         HooksSelectHint.Text = Ui.T("Config.Hint.SelectHook");
         HookNativeCaptionLabel.Text = Ui.T("Config.Field.NativeSymbol");
@@ -203,6 +204,7 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         ExplorerRefreshPagerChrome();
         ExplorerRefreshStatusText();
         ExplorerRefreshPagingInputState();
+        UpdateRemoveHookButtonState();
     }
 
     private void PopulateExplorerMemberFilterItems()
@@ -394,6 +396,7 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
             ReflectHookEditorLayoutFromCheck();
             _hookBeingEdited = null;
             HookEditorPresence();
+            UpdateRemoveHookButtonState();
         }
 
         return true;
@@ -425,6 +428,7 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
 
             _hookModels!.Remove(existing);
             RefreshExplorerHitRowsConfig();
+            UpdateRemoveHookButtonState();
             return;
         }
 
@@ -433,6 +437,7 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         HooksListBox.SelectedItem = entry;
         HookEditorPresence();
         RefreshExplorerHitRowsConfig();
+        UpdateRemoveHookButtonState();
     }
 
     private void ExplorerConfigToggleButton_Click(object sender, RoutedEventArgs e)
@@ -1070,6 +1075,7 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
                 ReflectHookEditorLayoutFromCheck();
                 HookEditorPresence();
                 RefreshExplorerHitRowsConfig();
+                UpdateRemoveHookButtonState();
 
                 if (!silent)
                     System.Windows.MessageBox.Show(Window.GetWindow(this), Ui.T("Config.MissingFile"), Ui.T("Msg.Error"), MessageBoxButton.OK,
@@ -1101,6 +1107,7 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
             ReflectHookEditorLayoutFromCheck();
             HooksListBox.SelectedIndex = 0;
             RefreshExplorerHitRowsConfig();
+            UpdateRemoveHookButtonState();
             return;
         }
 
@@ -1112,6 +1119,7 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         _hookBeingEdited = null;
         HookEditorPresence();
         RefreshExplorerHitRowsConfig();
+        UpdateRemoveHookButtonState();
     }
 
     private void SetRawModeCheckOnly(bool plainTextEditing)
@@ -1139,6 +1147,7 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         ApplyEditorToModel(_hookBeingEdited);
         _hookBeingEdited = HooksListBox.SelectedItem as LizardHookConfigEntry;
         HookEditorPresence();
+        UpdateRemoveHookButtonState();
     }
 
     private void HookSignatureCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -1154,12 +1163,62 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         {
             HookEditorScroller.Visibility = Visibility.Collapsed;
             HooksSelectHint.Visibility = Visibility.Visible;
+            UpdateRemoveHookButtonState();
             return;
         }
 
         HooksSelectHint.Visibility = Visibility.Collapsed;
         HookEditorScroller.Visibility = Visibility.Visible;
         PushModelIntoEditors(_hookBeingEdited);
+        UpdateRemoveHookButtonState();
+    }
+
+    private void UpdateRemoveHookButtonState()
+    {
+        RemoveHookButton.IsEnabled = ConfigRawModeCheck.IsChecked != true &&
+                                     _hookModels != null &&
+                                     _hookModels.Count > 0 &&
+                                     HooksListBox.SelectedItem is LizardHookConfigEntry;
+    }
+
+    private void RemoveSelectedHook()
+    {
+        if (ConfigRawModeCheck.IsChecked == true || _hookModels == null)
+            return;
+        if (HooksListBox.SelectedItem is not LizardHookConfigEntry selected)
+            return;
+
+        var selectedIndex = HooksListBox.SelectedIndex;
+        if (_hookBeingEdited == selected)
+            _hookBeingEdited = null;
+        _hookModels.Remove(selected);
+
+        if (_hookModels.Count > 0)
+        {
+            var nextIndex = Math.Clamp(selectedIndex, 0, _hookModels.Count - 1);
+            HooksListBox.SelectedIndex = nextIndex;
+        }
+        else
+        {
+            HooksListBox.SelectedIndex = -1;
+            _hookBeingEdited = null;
+            HookEditorPresence();
+        }
+
+        RefreshExplorerHitRowsConfig();
+        ScheduleAutoSaveFromUiChange();
+        UpdateRemoveHookButtonState();
+    }
+
+    private void RemoveHookButton_Click(object sender, RoutedEventArgs e) =>
+        RemoveSelectedHook();
+
+    private void HooksListBox_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key != Key.Delete)
+            return;
+        RemoveSelectedHook();
+        e.Handled = true;
     }
 
     private void PushModelIntoEditors(LizardHookConfigEntry h)
@@ -1260,6 +1319,7 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
             if (_hookModels != null && _hookModels.Count > 0)
                 ConfigEditorBox.Text = LizardHooksConfigParser.Serialize(_hookModels);
             ReflectHookEditorLayoutFromCheck();
+            UpdateRemoveHookButtonState();
             return;
         }
 
@@ -1272,6 +1332,7 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
 
             SetRawModeCheckOnly(true);
             ReflectHookEditorLayoutFromCheck();
+            UpdateRemoveHookButtonState();
             return;
         }
 
@@ -1282,6 +1343,7 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         HooksListBox.SelectedIndex = 0;
         HookEditorPresence();
         RefreshExplorerHitRowsConfig();
+        UpdateRemoveHookButtonState();
         ScheduleAutoSaveFromUiChange();
     }
 

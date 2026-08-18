@@ -227,19 +227,32 @@
                                                       MinWidth="160" />
                                 </Grid.ColumnDefinitions>
 
-                                <ListBox x:Name="HooksListBox"
-                                         Grid.Column="0"
-                                         Style="{StaticResource Ui.ListBox}"
-                                         Margin="0,2,2,10"
-                                         SelectionChanged="HooksListBox_SelectionChanged">
-                                    <ListBox.ItemTemplate>
-                                        <DataTemplate>
-                                            <TextBlock Text="{Binding DisplayName}"
-                                                       ToolTip="{Binding FullName}"
-                                                       TextTrimming="CharacterEllipsis" />
-                                        </DataTemplate>
-                                    </ListBox.ItemTemplate>
-                                </ListBox>
+                                <Grid Grid.Column="0"
+                                      Margin="0,2,2,10">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="*" />
+                                    </Grid.RowDefinitions>
+                                    <Button x:Name="RemoveHookButton"
+                                            Grid.Row="0"
+                                            Style="{StaticResource Ui.Button.Secondary}"
+                                            Margin="0,0,0,8"
+                                            HorizontalAlignment="Left"
+                                            Click="RemoveHookButton_Click" />
+                                    <ListBox x:Name="HooksListBox"
+                                             Grid.Row="1"
+                                             Style="{StaticResource Ui.ListBox}"
+                                             SelectionChanged="HooksListBox_SelectionChanged"
+                                             KeyDown="HooksListBox_KeyDown">
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding DisplayName}"
+                                                           ToolTip="{Binding FullName}"
+                                                           TextTrimming="CharacterEllipsis" />
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                </Grid>
 
                                 <GridSplitter Grid.Column="1"
                                               Width="4"
