@@ -13,7 +13,7 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
 {
     public IInstallerShell? Shell { get; set; }
 
-    private GameCandidate _game = null!;
+    private GameCandidate? _game;
     private const int LogTailMaxBytes = 384000;
 
     public GameDetailView()
@@ -25,8 +25,14 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
     private static string GameDir(GameCandidate g) =>
         Path.GetDirectoryName(g.ExePath) ?? g.GameRoot;
 
-    private string HooksPath => Path.Combine(GameDir(_game), "LizardHooks.txt");
-    private string SessionLogPath => Path.Combine(GameDir(_game), "LizardSession.log");
+    private static string SessionPathFor(GameCandidate g) =>
+        Path.Combine(GameDir(g), "LizardSession.log");
+
+    private static string HooksPathFor(GameCandidate g) =>
+        Path.Combine(GameDir(g), "LizardHooks.txt");
+
+    private string HooksPath => HooksPathFor(_game!);
+    private string SessionLogPath => SessionPathFor(_game!);
 
     public void Configure(GameCandidate game)
     {
@@ -39,6 +45,9 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
 
     public void RefreshFromShell()
     {
+        if (_game == null)
+            return;
+
         var g = Shell?.Games.FirstOrDefault(x =>
             x.GameRoot.Equals(_game.GameRoot, StringComparison.OrdinalIgnoreCase));
         if (g != null)
@@ -63,28 +72,34 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         SaveConfigButton.Content = Ui.T("Btn.SaveConfig");
         ReloadConfigButton.Content = Ui.T("Btn.ReloadConfig");
         FillExampleButton.Content = Ui.T("Btn.FillFromExample");
-        LogPathText.Text = SessionLogPath;
-        ConfigPathText.Text = HooksPath;
+        if (_game != null)
+        {
+            LogPathText.Text = SessionPathFor(_game);
+            ConfigPathText.Text = HooksPathFor(_game);
+        }
     }
 
     private void RefreshSummaryFields()
     {
-        GameTitleText.Text = _game.Title;
-        SummaryPathBox.Text = _game.GameRoot;
-        SummaryExeBox.Text = _game.ExePath;
+        if (_game is not { } g)
+            return;
+
+        GameTitleText.Text = g.Title;
+        SummaryPathBox.Text = g.GameRoot;
+        SummaryExeBox.Text = g.ExePath;
         SummaryCompatBox.Text =
-            $"{_game.CompatibilitySummary}\n{Ui.Format("Details.ProcessArch", _game.Architecture)}\n{Ui.T("Details.Il2Cpp")}";
-        InstallButton.IsEnabled = _game.IsIl2Cpp;
+            $"{g.CompatibilitySummary}\n{Ui.Format("Details.ProcessArch", g.Architecture)}\n{Ui.T("Details.Il2Cpp")}";
+        InstallButton.IsEnabled = g.IsIl2Cpp;
     }
 
     private void Back_Click(object sender, RoutedEventArgs e) => Shell?.BackToList();
 
     private void Install_Click(object sender, RoutedEventArgs e)
     {
-        if (Shell == null)
+        if (Shell == null || _game is not { } game)
             return;
 
-        if (!Shell.InstallService.CanInstall(_game, out var err))
+        if (!Shell.InstallService.CanInstall(game, out var err))
         {
             System.Windows.MessageBox.Show(Window.GetWindow(this), err, Ui.T("Msg.CannotInstall"), MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
@@ -93,13 +108,13 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         var hooksExample = Path.Combine(AppContext.BaseDirectory, "LizardHooks.txt.example");
         try
         {
-            Shell.InstallService.Install(_game, hooksExample, CopyHooksCheck.IsChecked == true);
+            Shell.InstallService.Install(game, hooksExample, CopyHooksCheck.IsChecked == true);
             System.Windows.MessageBox.Show(Window.GetWindow(this),
                 Ui.T("Msg.InstallDone"),
                 Ui.T("Msg.InstallTitle"),
                 MessageBoxButton.OK,
                 MessageBoxImage.Information);
-            var updated = CloneWithInstalled(_game, true);
+            var updated = CloneWithInstalled(game, true);
             Shell.ReplaceGame(updated);
             _game = updated;
             RefreshSummaryFields();
@@ -113,7 +128,7 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
 
     private void Uninstall_Click(object sender, RoutedEventArgs e)
     {
-        if (Shell == null)
+        if (Shell == null || _game is not { } game)
             return;
 
         var r = System.Windows.MessageBox.Show(Window.GetWindow(this),
@@ -127,13 +142,13 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
 
         try
         {
-            Shell.InstallService.Uninstall(_game, RemoveHooksCheck.IsChecked == true);
+            Shell.InstallService.Uninstall(game, RemoveHooksCheck.IsChecked == true);
             System.Windows.MessageBox.Show(Window.GetWindow(this),
                 Ui.T("Msg.UninstallDone"),
                 Ui.T("Msg.UninstallDoneTitle"),
                 MessageBoxButton.OK,
                 MessageBoxImage.Information);
-            var updated = CloneWithInstalled(_game, false);
+            var updated = CloneWithInstalled(game, false);
             Shell.ReplaceGame(updated);
             _game = updated;
             RefreshSummaryFields();
@@ -164,11 +179,14 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
 
     private void OpenLogFolder_Click(object sender, RoutedEventArgs e)
     {
+        if (_game is not { } game)
+            return;
+
         try
         {
             Process.Start(new ProcessStartInfo
             {
-                FileName = GameDir(_game),
+                FileName = GameDir(game),
                 UseShellExecute = true
             });
         }

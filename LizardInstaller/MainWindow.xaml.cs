@@ -62,7 +62,7 @@ public partial class MainWindow : Window, IInstallerShell
         _detailView.ApplyUiStrings();
     }
 
-    private void MainWindow_OnLoaded(object sender, RoutedEventArgs e)
+    private async void MainWindow_OnLoaded(object sender, RoutedEventArgs e)
     {
         var saved = LanguageStorage.TryLoad();
         if (saved.HasValue)
@@ -72,6 +72,8 @@ public partial class MainWindow : Window, IInstallerShell
         ApplyChromeStrings();
         _listView.ApplyUiStrings();
         RefreshPayloadStatus();
+
+        await _listView.RunDefaultScanAsync();
     }
 
     private void SyncLanguageCombo()
@@ -103,6 +105,7 @@ public partial class MainWindow : Window, IInstallerShell
     private void ApplyChromeStrings()
     {
         Title = Ui.T("Window.Title");
+        AppTitleText.Text = Ui.T("Window.Title");
         IntroTextBlock.Text = Ui.T("Intro");
         LanguageLabelText.Text = Ui.T("Lang.Label");
         BuildGithubFooter();
@@ -114,18 +117,22 @@ public partial class MainWindow : Window, IInstallerShell
         const string repoUrl = "https://github.com/PotJoke/LizardW2Hack";
 
         GithubFooter.Inlines.Clear();
-        GithubFooter.Inlines.Add(new Run(Ui.T("Github.Prefix") + " "));
+        var accent = (System.Windows.Media.Brush)FindResource("Brush.Accent");
+        var muted = (System.Windows.Media.Brush)FindResource("Brush.Muted");
+        GithubFooter.Inlines.Add(new Run(Ui.T("Github.Prefix") + " ") { Foreground = muted });
         var linkAuthor = new Hyperlink(new Run("PotJoke"))
         {
-            NavigateUri = new Uri(authorUrl)
+            NavigateUri = new Uri(authorUrl),
+            Foreground = accent
         };
         linkAuthor.ToolTip = Ui.T("Github.AuthorTooltip");
         linkAuthor.RequestNavigate += Github_RequestNavigate;
         GithubFooter.Inlines.Add(linkAuthor);
-        GithubFooter.Inlines.Add(new Run(" · "));
+        GithubFooter.Inlines.Add(new Run(" · ") { Foreground = muted });
         var linkRepo = new Hyperlink(new Run("LizardW2Hack"))
         {
-            NavigateUri = new Uri(repoUrl)
+            NavigateUri = new Uri(repoUrl),
+            Foreground = accent
         };
         linkRepo.ToolTip = Ui.T("Github.RepoTooltip");
         linkRepo.RequestNavigate += Github_RequestNavigate;
@@ -140,7 +147,7 @@ public partial class MainWindow : Window, IInstallerShell
 
     public void SetScanStatusLine(int count)
     {
-        PayloadStatusText.Foreground = System.Windows.Media.Brushes.DarkGreen;
+        PayloadStatusText.Foreground = (System.Windows.Media.Brush)FindResource("Brush.Accent");
         var tail = _install.Payload.ReleaseRoot != null
             ? Ui.Format("Status.ArtifactsShort", _install.Payload.ReleaseRoot)
             : "";
@@ -153,13 +160,13 @@ public partial class MainWindow : Window, IInstallerShell
         if (p.ReleaseRoot == null)
         {
             PayloadStatusText.Text = Ui.T("Status.PayloadMissing");
-            PayloadStatusText.Foreground = System.Windows.Media.Brushes.DarkRed;
+            PayloadStatusText.Foreground = (System.Windows.Media.Brush)FindResource("Brush.Danger");
             return;
         }
 
         var x64 = p.X64Dir != null ? "x64 ✓" : "x64 —";
         var x86 = p.X86Dir != null ? "x86 ✓" : "x86 —";
-        PayloadStatusText.Foreground = System.Windows.Media.Brushes.DarkGreen;
+        PayloadStatusText.Foreground = (System.Windows.Media.Brush)FindResource("Brush.Accent");
         PayloadStatusText.Text = Ui.Format("Status.PayloadOk", p.ReleaseRoot, x64, x86);
     }
 

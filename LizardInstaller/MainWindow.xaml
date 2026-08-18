@@ -5,31 +5,43 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
         Title="LizardW2Hack"
-        Height="620"
-        Width="940"
-        MinHeight="480"
-        MinWidth="720"
+        Height="640"
+        Width="960"
+        MinHeight="500"
+        MinWidth="740"
+        Style="{StaticResource ShellWindow}"
         Loaded="MainWindow_OnLoaded">
-    <DockPanel Margin="12">
-        <StackPanel DockPanel.Dock="Top" Orientation="Vertical" Margin="0,0,0,10">
-            <Grid Margin="0,0,0,8">
+    <DockPanel Margin="20,16">
+        <!-- Header -->
+        <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Margin="0,0,0,12" Padding="18,16">
+            <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" MinWidth="220" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBlock x:Name="IntroTextBlock"
-                           Grid.Column="0"
-                           TextWrapping="Wrap"
-                           Foreground="#444"
-                           Margin="0,0,12,0" />
+                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                    <TextBlock x:Name="AppTitleText"
+                               FontSize="20"
+                               FontWeight="SemiBold"
+                               Foreground="{StaticResource Brush.Text}" />
+                    <TextBlock x:Name="IntroTextBlock"
+                               Margin="0,6,0,0"
+                               TextWrapping="Wrap"
+                               Foreground="{StaticResource Brush.Muted}"
+                               FontSize="13"
+                               LineHeight="20" />
+                </StackPanel>
                 <StackPanel Grid.Column="1"
                             Orientation="Horizontal"
-                            VerticalAlignment="Top">
+                            VerticalAlignment="Center">
                     <TextBlock x:Name="LanguageLabelText"
                                VerticalAlignment="Center"
-                               Margin="0,0,8,0" />
+                               Margin="0,0,10,0"
+                               Foreground="{StaticResource Brush.Muted}"
+                               FontSize="13" />
                     <ComboBox x:Name="LanguageCombo"
-                              Width="130"
+                              Width="136"
+                              Style="{StaticResource Ui.Combo}"
                               VerticalAlignment="Center"
                               SelectionChanged="LanguageCombo_SelectionChanged">
                         <ComboBoxItem Content="English" />
@@ -37,13 +49,25 @@
                     </ComboBox>
                 </StackPanel>
             </Grid>
-        </StackPanel>
+        </Border>
 
-        <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
-            <TextBlock x:Name="PayloadStatusText" TextWrapping="Wrap" FontSize="12" />
-            <TextBlock x:Name="GithubFooter" Margin="0,6,0,0" FontSize="12" TextWrapping="Wrap" />
-        </StackPanel>
+        <!-- Footer -->
+        <Border DockPanel.Dock="Bottom" Style="{StaticResource Card}" Margin="0,12,0,0" Padding="16,14">
+            <StackPanel>
+                <TextBlock x:Name="PayloadStatusText"
+                           TextWrapping="Wrap"
+                           FontSize="12"
+                           Foreground="{StaticResource Brush.Muted}" />
+                <TextBlock x:Name="GithubFooter"
+                           Margin="0,8,0,0"
+                           FontSize="12"
+                           TextWrapping="Wrap" />
+            </StackPanel>
+        </Border>
 
-        <ContentControl x:Name="ShellContent" />
+        <!-- Main -->
+        <Border Style="{StaticResource Card}" Padding="0" SnapsToDevicePixels="True">
+            <ContentControl x:Name="ShellContent" Margin="4" />
+        </Border>
     </DockPanel>
 </Window>

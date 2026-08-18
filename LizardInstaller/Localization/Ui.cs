@@ -173,8 +173,8 @@ public static class Ui
             "нет"),
 
         ["Status.PayloadMissing"] = (
-            "Build payload not found: keep the installer next to the x64 and x86 folders (as after build.ps1: Release\\Installer with Release\\x64 and Release\\x86).",
-            "Сборки не найдены: положите установщик рядом с папками x64 и x86 (как после build.ps1: Release\\Installer и Release\\x64, Release\\x86)."),
+            "Build payload not found: keep LizardW2Hack.exe in the same folder as the x64 and x86 directories (as after build.ps1: Release with Release\\x64 and Release\\x86).",
+            "Сборки не найдены: положите LizardW2Hack.exe в одну папку с каталогами x64 и x86 (как после build.ps1: корень Release с Release\\x64 и Release\\x86)."),
 
         ["Status.PayloadOk"] = (
             "Artifacts: {0}   ({1}, {2})",

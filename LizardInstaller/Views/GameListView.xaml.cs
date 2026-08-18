@@ -51,7 +51,8 @@ public partial class GameListView : System.Windows.Controls.UserControl
             Shell?.OpenGame(g);
     }
 
-    private async void Scan_Click(object sender, RoutedEventArgs e)
+    /// <summary>Same as the Scan button: default locations, replaces the list.</summary>
+    public async Task RunDefaultScanAsync()
     {
         if (Shell == null)
             return;
@@ -79,6 +80,8 @@ public partial class GameListView : System.Windows.Controls.UserControl
             AddFolderButton.IsEnabled = true;
         }
     }
+
+    private async void Scan_Click(object sender, RoutedEventArgs e) => await RunDefaultScanAsync();
 
     private async void AddFolder_Click(object sender, RoutedEventArgs e)
     {

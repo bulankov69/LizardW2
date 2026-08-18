@@ -273,7 +273,7 @@ if (-not (Test-Path $installerProj)) {
     throw "LizardInstaller project not found: $installerProj"
 }
 
-$installerOut = Join-Path $root "Release\Installer"
+$installerOut = Join-Path $root "Release"
 Write-Host "==> Publishing LizardInstaller [$Configuration] -> $installerOut"
 dotnet publish $installerProj -c $Configuration -o $installerOut
 if ($LASTEXITCODE -ne 0) {
