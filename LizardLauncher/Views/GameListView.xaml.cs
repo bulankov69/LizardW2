@@ -67,8 +67,10 @@ public partial class GameListView : System.Windows.Controls.UserControl
             foreach (var x in list)
                 Shell.Games.Add(x);
 
+            await LauncherSavedFolders.MergeSavedFoldersIntoGamesAsync(Shell.Games).ConfigureAwait(true);
+
             if (Window.GetWindow(this) is MainWindow mw)
-                mw.SetScanStatusLine(list.Count);
+                mw.SetScanStatusLine(Shell.Games.Count);
         }
         catch (Exception ex)
         {
@@ -96,6 +98,8 @@ public partial class GameListView : System.Windows.Controls.UserControl
 
         if (dlg.ShowDialog() != WinForms.DialogResult.OK)
             return;
+
+        LauncherSavedFolders.RememberFolder(dlg.SelectedPath);
 
         AddFolderButton.IsEnabled = false;
         ScanButton.IsEnabled = false;
