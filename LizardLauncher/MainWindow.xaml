@@ -10,7 +10,8 @@
         MinHeight="480"
         MinWidth="520"
         Style="{StaticResource ShellWindow}"
-        Loaded="MainWindow_OnLoaded">
+        Loaded="MainWindow_OnLoaded"
+        Closing="MainWindow_OnClosing">
     <DockPanel Margin="14,12">
         <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Margin="0,0,0,10" Padding="16,14">
             <StackPanel>

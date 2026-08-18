@@ -139,6 +139,9 @@
                             <DataTrigger Binding="{Binding IsFavorite}" Value="True">
                                 <Setter Property="Background" Value="{DynamicResource Brush.FavoriteRow}" />
                             </DataTrigger>
+                            <DataTrigger Binding="{Binding IsRunning}" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource Brush.GameRunningRow}" />
+                            </DataTrigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter Property="Background" Value="{DynamicResource Brush.ListRowHover}" />
                             </Trigger>
@@ -150,7 +153,7 @@
                 </ListView.ItemContainerStyle>
                 <ListView.View>
                     <GridView>
-                        <GridViewColumn Width="320" DisplayMemberBinding="{Binding Title}" />
+                        <GridViewColumn Width="320" DisplayMemberBinding="{Binding TitleLineDisplay}" />
                         <GridViewColumn Width="76" DisplayMemberBinding="{Binding RuntimeDisplay}" />
                         <GridViewColumn Width="118" DisplayMemberBinding="{Binding SourceDisplay}" />
                         <GridViewColumn Width="60" DisplayMemberBinding="{Binding Architecture}" />

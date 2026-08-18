@@ -238,6 +238,10 @@ public static class Ui
             "Launch game",
             "Запустить игру"),
 
+        ["Game.Running"] = (
+            "running",
+            "запущено"),
+
         ["Ctx.Launch"] = (
             "Launch game",
             "Запуск"),

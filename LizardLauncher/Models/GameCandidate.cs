@@ -1,9 +1,13 @@
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
 using LizardLauncher.Localization;
 
 namespace LizardLauncher.Models;
 
-public sealed class GameCandidate
+public sealed class GameCandidate : INotifyPropertyChanged
 {
+    public event PropertyChangedEventHandler? PropertyChanged;
+
     public GameSourceKind SourceKind { get; init; } = GameSourceKind.Other;
 
     public string Title { get; init; } = "";
@@ -23,6 +27,26 @@ public sealed class GameCandidate
 
     /// <summary>Favorites are sorted first in the main list (persisted under LocalAppData).</summary>
     public bool IsFavorite { get; init; }
+
+    private bool _isRunning;
+
+    /// <summary>Runtime-only: game .exe process is running (updated by launcher poll).</summary>
+    public bool IsRunning
+    {
+        get => _isRunning;
+        set
+        {
+            if (_isRunning == value)
+                return;
+            _isRunning = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(TitleLineDisplay));
+        }
+    }
+
+    /// <summary>List column: title with localized “running” suffix when applicable.</summary>
+    public string TitleLineDisplay =>
+        IsRunning ? $"{Title} — {Ui.T("Game.Running")}" : Title;
 
     public string MetadataVersionDisplay => MetadataVersion?.ToString() ?? "—";
 
@@ -47,8 +71,9 @@ public sealed class GameCandidate
         return CloneCore(lizardInstalled: installed);
     }
 
-    private GameCandidate CloneCore(bool? isFavorite = null, bool? lizardInstalled = null) =>
-        new()
+    private GameCandidate CloneCore(bool? isFavorite = null, bool? lizardInstalled = null)
+    {
+        var c = new GameCandidate
         {
             SourceKind = SourceKind,
             Title = Title,
@@ -63,4 +88,10 @@ public sealed class GameCandidate
             LizardFilesPresent = lizardInstalled ?? LizardFilesPresent,
             IsFavorite = isFavorite ?? IsFavorite,
         };
+        c.IsRunning = IsRunning;
+        return c;
+    }
+
+    private void OnPropertyChanged([CallerMemberName] string? propertyName = null) =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
 }

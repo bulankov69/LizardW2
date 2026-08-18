@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Navigation;
+using System.Windows.Threading;
 using LizardLauncher.Localization;
 using LizardLauncher.Models;
 using LizardLauncher.Services;
@@ -19,6 +20,7 @@ public partial class MainWindow : Window, ILauncherShell
     private readonly GameDetailView _detailView;
     private bool _statusLineShowsScan;
     private int _lastScanCount;
+    private readonly DispatcherTimer _runningPollTimer;
 
     public MainWindow()
     {
@@ -28,6 +30,9 @@ public partial class MainWindow : Window, ILauncherShell
         _listView.BindGames(_games);
         _listView.LanguagePreferenceChanged += OnListLanguagePreferenceChanged;
         ShellContent.Content = _listView;
+
+        _runningPollTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
+        _runningPollTimer.Tick += RunningPollTimer_OnTick;
     }
 
     public ObservableCollection<GameCandidate> Games => _games;
@@ -83,7 +88,21 @@ public partial class MainWindow : Window, ILauncherShell
 
         await _listView.RunDefaultScanAsync();
 
+        GameRunningProbe.Refresh(_games);
+        _runningPollTimer.Start();
+
         await CheckForUpdatesAsync();
+    }
+
+    private void MainWindow_OnClosing(object sender, System.ComponentModel.CancelEventArgs e)
+    {
+        _runningPollTimer.Stop();
+    }
+
+    private void RunningPollTimer_OnTick(object? sender, EventArgs e)
+    {
+        GameRunningProbe.Refresh(_games);
+        _detailView.RefreshFromShell();
     }
 
     private async Task CheckForUpdatesAsync()
@@ -220,5 +239,6 @@ public partial class MainWindow : Window, ILauncherShell
             MetadataPath = g.MetadataPath,
             LizardFilesPresent = g.LizardFilesPresent,
             IsFavorite = g.IsFavorite,
+            IsRunning = g.IsRunning,
         };
 }

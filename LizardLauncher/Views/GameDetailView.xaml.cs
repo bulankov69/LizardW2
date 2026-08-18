@@ -137,7 +137,7 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         if (_game is not { } g)
             return;
 
-        GameTitleText.Text = g.Title;
+        GameTitleText.Text = g.IsRunning ? $"{g.Title} — {Ui.T("Game.Running")}" : g.Title;
         ChipSource.Text = g.SourceDisplay;
         ChipArch.Text = g.Architecture;
         ChipMeta.Text = g.IsIl2Cpp
