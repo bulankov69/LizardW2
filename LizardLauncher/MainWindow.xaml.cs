@@ -219,5 +219,6 @@ public partial class MainWindow : Window, ILauncherShell
             ScriptingKind = g.ScriptingKind,
             MetadataPath = g.MetadataPath,
             LizardFilesPresent = g.LizardFilesPresent,
+            IsFavorite = g.IsFavorite,
         };
 }

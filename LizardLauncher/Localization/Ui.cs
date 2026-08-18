@@ -238,6 +238,26 @@ public static class Ui
             "Launch game",
             "Запустить игру"),
 
+        ["Ctx.Launch"] = (
+            "Launch game",
+            "Запуск"),
+
+        ["Ctx.InstallMod"] = (
+            "Install mod",
+            "Установить мод"),
+
+        ["Ctx.UninstallMod"] = (
+            "Uninstall mod",
+            "Удалить мод"),
+
+        ["Ctx.AddFavorite"] = (
+            "Add to favorites",
+            "В избранное"),
+
+        ["Ctx.RemoveFavorite"] = (
+            "Remove from favorites",
+            "Убрать из избранного"),
+
         ["Msg.LaunchError"] = (
             "Could not start the game: {0}",
             "Не удалось запустить игру: {0}"),

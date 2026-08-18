@@ -16,6 +16,8 @@ namespace LizardLauncher.Views;
 
 public partial class GameListView : System.Windows.Controls.UserControl
 {
+    private GameCandidate? _contextMenuGame;
+
     private static readonly string[] SortPropertyByColumnIndex =
     {
         nameof(GameCandidate.Title),
@@ -126,6 +128,9 @@ public partial class GameListView : System.Windows.Controls.UserControl
         if (view.CanFilter)
             view.Filter = FilterGamesByTitle;
         view.Refresh();
+        _sortPropertyName = nameof(GameCandidate.Title);
+        _sortDirection = ListSortDirection.Ascending;
+        ApplySortDescriptions();
         UpdateListStats();
         _ = Dispatcher.InvokeAsync(AdjustGameTitleColumnWidth);
     }
@@ -186,9 +191,20 @@ public partial class GameListView : System.Windows.Controls.UserControl
             _sortDirection = ListSortDirection.Ascending;
         }
 
-        view.SortDescriptions.Clear();
-        view.SortDescriptions.Add(new SortDescription(key, _sortDirection));
+        ApplySortDescriptions();
         return true;
+    }
+
+    private void ApplySortDescriptions()
+    {
+        ICollectionView view = CollectionViewSource.GetDefaultView(GamesList.ItemsSource);
+        if (view == null || !view.CanSort)
+            return;
+
+        var secondary = _sortPropertyName ?? nameof(GameCandidate.Title);
+        view.SortDescriptions.Clear();
+        view.SortDescriptions.Add(new SortDescription(nameof(GameCandidate.IsFavorite), ListSortDirection.Descending));
+        view.SortDescriptions.Add(new SortDescription(secondary, _sortDirection));
     }
 
     private bool FilterGamesByTitle(object item)
@@ -259,6 +275,149 @@ public partial class GameListView : System.Windows.Controls.UserControl
             Shell?.OpenGame(g);
     }
 
+    private void GamesList_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _contextMenuGame = null;
+        for (DependencyObject? d = e.OriginalSource as DependencyObject;
+             d != null;
+             d = VisualTreeHelper.GetParent(d))
+        {
+            if (d is GridViewColumnHeader || d is Thumb)
+                return;
+
+            if (d is System.Windows.Controls.ListViewItem lvi && lvi.DataContext is GameCandidate g)
+            {
+                _contextMenuGame = g;
+                GamesList.SelectedItem = g;
+                break;
+            }
+        }
+    }
+
+    private GameCandidate? ContextTargetGame() =>
+        _contextMenuGame ?? GamesList.SelectedItem as GameCandidate;
+
+    private void GamesContextMenu_Opened(object sender, RoutedEventArgs e)
+    {
+        if (sender is not ContextMenu cm)
+            return;
+
+        var hit = Mouse.DirectlyOver as DependencyObject;
+        for (DependencyObject? d = hit; d != null; d = VisualTreeHelper.GetParent(d))
+        {
+            if (d is GridViewColumnHeader || d is Thumb)
+            {
+                cm.IsOpen = false;
+                return;
+            }
+        }
+
+        var g = ContextTargetGame();
+        if (g == null)
+        {
+            cm.IsOpen = false;
+            return;
+        }
+
+        CtxLaunchItem.Header = Ui.T("Ctx.Launch");
+        CtxInstallModItem.Header = g.LizardFilesPresent ? Ui.T("Ctx.UninstallMod") : Ui.T("Ctx.InstallMod");
+        CtxFavoriteItem.Header = g.IsFavorite ? Ui.T("Ctx.RemoveFavorite") : Ui.T("Ctx.AddFavorite");
+    }
+
+    private void CtxLaunch_Click(object sender, RoutedEventArgs e)
+    {
+        var g = ContextTargetGame();
+        if (g == null)
+            return;
+
+        var quiet = LauncherSettingsStorage.LoadQuietLaunch();
+        if (!LauncherGameProcess.TryStart(g, quiet, out var err))
+            LauncherGameProcess.ShowLaunchError(Window.GetWindow(this), err!);
+    }
+
+    private void CtxInstallMod_Click(object sender, RoutedEventArgs e)
+    {
+        if (Shell == null)
+            return;
+
+        var g = ContextTargetGame();
+        if (g == null)
+            return;
+
+        var owner = Window.GetWindow(this);
+
+        if (g.LizardFilesPresent)
+        {
+            var r = System.Windows.MessageBox.Show(owner,
+                Ui.T("Msg.UninstallConfirm"),
+                Ui.T("Msg.UninstallTitle"),
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+
+            if (r != MessageBoxResult.Yes)
+                return;
+
+            try
+            {
+                Shell.InstallService.Uninstall(g, removeHooks: false);
+                System.Windows.MessageBox.Show(owner,
+                    Ui.T("Msg.UninstallDone"),
+                    Ui.T("Msg.UninstallDoneTitle"),
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+                Shell.ReplaceGame(g.WithLizardInstalled(false));
+                RefreshGamesView();
+            }
+            catch (Exception ex)
+            {
+                System.Windows.MessageBox.Show(owner, ex.Message, Ui.T("Msg.Error"), MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+            }
+
+            return;
+        }
+
+        if (!Shell.InstallService.CanInstall(g, out var err))
+        {
+            System.Windows.MessageBox.Show(owner, err, Ui.T("Msg.CannotInstall"), MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+            return;
+        }
+
+        var hooksExample = Path.Combine(AppContext.BaseDirectory, "LizardHooks.txt.example");
+        try
+        {
+            Shell.InstallService.Install(g, hooksExample, copyHooksIfMissing: true);
+            System.Windows.MessageBox.Show(owner,
+                Ui.T("Msg.InstallDone"),
+                Ui.T("Msg.InstallTitle"),
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            Shell.ReplaceGame(g.WithLizardInstalled(true));
+            RefreshGamesView();
+        }
+        catch (Exception ex)
+        {
+            System.Windows.MessageBox.Show(owner, ex.Message, Ui.T("Msg.InstallError"), MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
+    }
+
+    private void CtxFavorite_Click(object sender, RoutedEventArgs e)
+    {
+        if (Shell == null)
+            return;
+
+        var g = ContextTargetGame();
+        if (g == null)
+            return;
+
+        var next = !g.IsFavorite;
+        LauncherFavoritesStorage.SetFavorite(g.GameRoot, next);
+        Shell.ReplaceGame(g.WithFavorite(next));
+        RefreshGamesView();
+    }
+
     public async Task RunDefaultScanAsync()
     {
         if (Shell == null)
@@ -272,9 +431,11 @@ public partial class GameListView : System.Windows.Controls.UserControl
             var list = await Task.Run(() => discovery.ScanDefaultLocations()).ConfigureAwait(true);
             Shell.Games.Clear();
             foreach (var x in list)
-                Shell.Games.Add(x);
+                Shell.Games.Add(LauncherFavoritesStorage.ApplyStoredFavorite(x));
 
             await LauncherSavedFolders.MergeSavedFoldersIntoGamesAsync(Shell.Games).ConfigureAwait(true);
+
+            RefreshGamesView();
 
             if (Window.GetWindow(this) is MainWindow mw)
                 mw.SetScanStatusLine(Shell.Games.Count);
@@ -318,7 +479,7 @@ public partial class GameListView : System.Windows.Controls.UserControl
             {
                 if (Shell.Games.Any(x => string.Equals(x.GameRoot, g.GameRoot, StringComparison.OrdinalIgnoreCase)))
                     continue;
-                Shell.Games.Add(g);
+                Shell.Games.Add(LauncherFavoritesStorage.ApplyStoredFavorite(g));
             }
 
             System.Windows.MessageBox.Show(Window.GetWindow(this),
@@ -328,6 +489,8 @@ public partial class GameListView : System.Windows.Controls.UserControl
                 Ui.T("Msg.FolderTitle"),
                 MessageBoxButton.OK,
                 MessageBoxImage.Information);
+
+            RefreshGamesView();
         }
         catch (Exception ex)
         {

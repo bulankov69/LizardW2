@@ -15,6 +15,7 @@
     <Color x:Key="Color.FieldReadOnlyBackground">#121A2E</Color>
     <Color x:Key="Color.ListRowHover">#243047</Color>
     <Color x:Key="Color.GridHeaderBackground">#1C2639</Color>
+    <Color x:Key="Color.FavoriteRowBackground">#352F22</Color>
     <Color x:Key="Color.DangerButtonBorder">#991B1B</Color>
     <Color x:Key="Color.InnerChrome">#0E1524</Color>
     <SolidColorBrush x:Key="Brush.InnerChrome" Color="{StaticResource Color.InnerChrome}" />
@@ -33,6 +34,7 @@
     <SolidColorBrush x:Key="Brush.FieldReadOnlyBackground" Color="{StaticResource Color.FieldReadOnlyBackground}" />
     <SolidColorBrush x:Key="Brush.ListRowHover" Color="{StaticResource Color.ListRowHover}" />
     <SolidColorBrush x:Key="Brush.GridHeaderBackground" Color="{StaticResource Color.GridHeaderBackground}" />
+    <SolidColorBrush x:Key="Brush.FavoriteRow" Color="{StaticResource Color.FavoriteRowBackground}" />
     <SolidColorBrush x:Key="Brush.DangerButtonBorder" Color="{StaticResource Color.DangerButtonBorder}" />
 
 </ResourceDictionary>

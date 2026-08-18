@@ -65,7 +65,7 @@ internal static class LauncherSavedFolders
         {
             if (games.Any(x => string.Equals(x.GameRoot, g.GameRoot, StringComparison.OrdinalIgnoreCase)))
                 continue;
-            games.Add(g);
+            games.Add(LauncherFavoritesStorage.ApplyStoredFavorite(g));
         }
     }
 

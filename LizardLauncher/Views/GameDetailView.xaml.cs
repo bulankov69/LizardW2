@@ -1,4 +1,3 @@
-using System.Collections;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Globalization;
@@ -221,47 +220,9 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         if (_game is not { } game)
             return;
 
-        if (string.IsNullOrWhiteSpace(game.ExePath) || !File.Exists(game.ExePath))
-        {
-            System.Windows.MessageBox.Show(Window.GetWindow(this), Ui.T("Msg.ExeMissing"), Ui.T("Msg.Error"),
-                MessageBoxButton.OK, MessageBoxImage.Warning);
-            return;
-        }
-
-        try
-        {
-            var workDir = Path.GetDirectoryName(game.ExePath);
-            var quiet = QuietLaunchCheck.IsChecked == true;
-            var psi = new ProcessStartInfo
-            {
-                FileName = game.ExePath,
-                WorkingDirectory = string.IsNullOrEmpty(workDir) ? game.GameRoot : workDir,
-            };
-            if (quiet)
-            {
-                psi.UseShellExecute = false;
-                psi.CreateNoWindow = true;
-                foreach (DictionaryEntry entry in Environment.GetEnvironmentVariables())
-                {
-                    if (entry.Key is not string sk)
-                        continue;
-                    psi.Environment[sk] = entry.Value?.ToString() ?? "";
-                }
-
-                psi.Environment["LIZARD_QUIET_LAUNCH"] = "1";
-            }
-            else
-            {
-                psi.UseShellExecute = true;
-            }
-
-            Process.Start(psi);
-        }
-        catch (Exception ex)
-        {
-            System.Windows.MessageBox.Show(Window.GetWindow(this), Ui.Format("Msg.LaunchError", ex.Message),
-                Ui.T("Msg.Error"), MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
+        var quiet = QuietLaunchCheck.IsChecked == true;
+        if (!LauncherGameProcess.TryStart(game, quiet, out var err))
+            LauncherGameProcess.ShowLaunchError(Window.GetWindow(this), err!);
     }
 
     private void Install_Click(object sender, RoutedEventArgs e)
@@ -331,20 +292,7 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
     }
 
     private static GameCandidate CloneWithInstalled(GameCandidate g, bool installed) =>
-        new()
-        {
-            SourceKind = g.SourceKind,
-            Title = g.Title,
-            GameRoot = g.GameRoot,
-            ExePath = g.ExePath,
-            Architecture = g.Architecture,
-            Is64Bit = g.Is64Bit,
-            MetadataVersion = g.MetadataVersion,
-            CompatibilitySummary = g.CompatibilitySummary,
-            ScriptingKind = g.ScriptingKind,
-            MetadataPath = g.MetadataPath,
-            LizardFilesPresent = installed,
-        };
+        g.WithLizardInstalled(installed);
 
     private void RefreshLogs_Click(object sender, RoutedEventArgs e) => RefreshLogs();
 

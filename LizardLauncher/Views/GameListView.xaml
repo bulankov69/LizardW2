@@ -114,14 +114,39 @@
                       Style="{StaticResource Ui.ListView}"
                       SizeChanged="GamesList_SizeChanged"
                       PreviewMouseLeftButtonDown="GamesList_PreviewMouseLeftButtonDown"
+                      PreviewMouseRightButtonDown="GamesList_PreviewMouseRightButtonDown"
                       MouseLeftButtonUp="GamesList_OnMouseLeftButtonUp"
                       PreviewKeyDown="GamesList_PreviewKeyDown"
                       SelectionMode="Single">
                 <ListView.Resources>
                     <Style TargetType="GridViewColumnHeader" BasedOn="{StaticResource Ui.GridViewColumnHeader}" />
                 </ListView.Resources>
+                <ListView.ContextMenu>
+                    <ContextMenu Opened="GamesContextMenu_Opened">
+                        <MenuItem x:Name="CtxLaunchItem"
+                                  Click="CtxLaunch_Click" />
+                        <MenuItem x:Name="CtxInstallModItem"
+                                  Click="CtxInstallMod_Click" />
+                        <Separator />
+                        <MenuItem x:Name="CtxFavoriteItem"
+                                  Click="CtxFavorite_Click" />
+                    </ContextMenu>
+                </ListView.ContextMenu>
                 <ListView.ItemContainerStyle>
-                    <Style BasedOn="{StaticResource Ui.ListViewItem}" TargetType="ListViewItem" />
+                    <Style BasedOn="{StaticResource Ui.ListViewItem}" TargetType="ListViewItem">
+                        <Setter Property="ContextMenu" Value="{x:Null}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsFavorite}" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource Brush.FavoriteRow}" />
+                            </DataTrigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource Brush.ListRowHover}" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource Brush.AccentSoft}" />
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
                 </ListView.ItemContainerStyle>
                 <ListView.View>
                     <GridView>
