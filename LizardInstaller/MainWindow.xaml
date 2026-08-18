@@ -5,9 +5,9 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
         Title="LizardW2Hack"
-        Height="560"
-        Width="920"
-        MinHeight="420"
+        Height="620"
+        Width="940"
+        MinHeight="480"
         MinWidth="720"
         Loaded="MainWindow_OnLoaded">
     <DockPanel Margin="12">
@@ -37,16 +37,6 @@
                     </ComboBox>
                 </StackPanel>
             </Grid>
-            <StackPanel Orientation="Horizontal">
-                <Button x:Name="ScanButton" Click="Scan_Click" Padding="12,6" MinWidth="220" />
-                <Button x:Name="AddFolderButton" Click="AddFolder_Click" Padding="12,6" Margin="8,0,0,0" />
-                <Button x:Name="InstallButton" Click="Install_Click" Padding="12,6" Margin="8,0,0,0" IsEnabled="False" />
-                <Button x:Name="UninstallButton" Click="Uninstall_Click" Padding="12,6" Margin="8,0,0,0" IsEnabled="False" />
-            </StackPanel>
-            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                <CheckBox x:Name="CopyHooksCheck" IsChecked="True" VerticalAlignment="Center" />
-                <CheckBox x:Name="RemoveHooksCheck" Margin="16,0,0,0" VerticalAlignment="Center" />
-            </StackPanel>
         </StackPanel>
 
         <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
@@ -54,37 +44,6 @@
             <TextBlock x:Name="GithubFooter" Margin="0,6,0,0" FontSize="12" TextWrapping="Wrap" />
         </StackPanel>
 
-        <Grid>
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" MinWidth="280" />
-                <ColumnDefinition Width="12" />
-                <ColumnDefinition Width="280" />
-            </Grid.ColumnDefinitions>
-
-            <ListView x:Name="GamesList"
-                      Grid.Column="0"
-                      SelectionChanged="GamesList_SelectionChanged"
-                      MouseDoubleClick="GamesList_MouseDoubleClick">
-                <ListView.View>
-                    <GridView>
-                        <GridViewColumn Width="180" DisplayMemberBinding="{Binding Title}" />
-                        <GridViewColumn Width="44" DisplayMemberBinding="{Binding Architecture}" />
-                        <GridViewColumn Width="40" DisplayMemberBinding="{Binding MetadataVersionDisplay}" />
-                        <GridViewColumn Width="44" DisplayMemberBinding="{Binding LizardInstalledDisplay}" />
-                    </GridView>
-                </ListView.View>
-            </ListView>
-
-            <StackPanel Grid.Column="2">
-                <TextBlock x:Name="DetailSectionTitle" FontWeight="Bold" Margin="0,0,0,6" />
-                <TextBlock x:Name="DetailTitle" TextWrapping="Wrap" FontSize="14" Margin="0,0,0,8" />
-                <TextBlock x:Name="DetailFolderLabel" FontWeight="SemiBold" />
-                <TextBox x:Name="DetailPath" IsReadOnly="True" TextWrapping="Wrap" Height="56" VerticalScrollBarVisibility="Auto" Margin="0,2,0,8" />
-                <TextBlock x:Name="DetailExeLabel" FontWeight="SemiBold" />
-                <TextBox x:Name="DetailExe" IsReadOnly="True" TextWrapping="Wrap" Margin="0,2,0,8" />
-                <TextBlock x:Name="DetailCompatLabel" FontWeight="SemiBold" />
-                <TextBox x:Name="DetailCompat" IsReadOnly="True" TextWrapping="Wrap" Height="72" VerticalScrollBarVisibility="Auto" Margin="0,2,0,0" />
-            </StackPanel>
-        </Grid>
+        <ContentControl x:Name="ShellContent" />
     </DockPanel>
 </Window>

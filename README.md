@@ -217,16 +217,17 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1 `
 
 Секция **`[Il2Cpp]`** в каждом каталоге заполняется скриптом: для x64 — под x64 CoreCLR, для x86 — под x86 CoreCLR.
 
+Если MSBuild не в PATH, используйте **Developer PowerShell for Visual Studio** или укажите полный путь к `MSBuild.exe`.
+
 ### Установщик (GUI)
 
 Скрипт **`build.ps1`** дополнительно публикует WPF-приложение в **`Release\Installer`** (`LizardW2Hack.exe`). Оно ищет установленные Il2CPP-игры (Steam / Epic / GOG или выбранная папка), показывает разрядность процесса и версию `global-metadata.dat`, копирует или удаляет файлы Doorstop из **`Release\x64`** / **`Release\x86`** рядом с игровым `.exe`.
 
+- **Навигация:** список игр — клик по строке открывает **страницу этой игры**: установка/снятие мода, вкладка с **`LizardSession.log`** (обновление, для больших файлов — хвост ~384 КБ), вкладка с **`LizardHooks.txt`** (редактирование, сохранение, перечитать с диска, подставить текст из `LizardHooks.txt.example`).
 - **Язык интерфейса:** по умолчанию **английский**; **русский** включается в списке **Language / Язык** в правом верхнем углу окна.
 - **Сохранение выбора:** `%LocalAppData%\LizardW2Hack\installer.lang` (`en` или `ru`).
 - **Зависимость:** установленный **.NET 6 Desktop Runtime** (тот же класс рантайма, что и у managed bootstrap Doorstop).
 - **Распространение:** отдавайте пользователю весь каталог **`Release`** (подкаталоги **`x64`**, **`x86`**, **`Installer`**) — установщик поднимает вверх по путям и находит папки с `Lizard.dll`.
-
-Если MSBuild не в PATH, используйте **Developer PowerShell for Visual Studio** или укажите полный путь к `MSBuild.exe`.
 
 ## Использование
 

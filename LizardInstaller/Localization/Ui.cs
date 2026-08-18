@@ -12,6 +12,78 @@ public static class Ui
             "Il2CPP Unity: finds games with GameAssembly.dll and global-metadata.dat. Doorstop files from Release\\x64 or Release\\x86 are copied next to the game .exe.",
             "Il2CPP Unity: поиск игр с GameAssembly.dll и global-metadata.dat. Рядом с .exe копируются файлы Doorstop из Release\\x64 или Release\\x86."),
 
+        ["List.Hint"] = (
+            "Click a game in the list to open its page (install, logs, LizardHooks.txt).",
+            "Нажмите на игру в списке, чтобы открыть страницу (установка, логи, LizardHooks.txt)."),
+
+        ["Btn.Back"] = (
+            "← Back to list",
+            "← К списку"),
+
+        ["Tab.Logs"] = (
+            "Session log",
+            "Сессионный лог"),
+
+        ["Tab.Config"] = (
+            "LizardHooks.txt",
+            "LizardHooks.txt"),
+
+        ["Btn.RefreshLogs"] = (
+            "Refresh log",
+            "Обновить лог"),
+
+        ["Btn.OpenGameFolder"] = (
+            "Open game folder",
+            "Открыть папку игры"),
+
+        ["Btn.SaveConfig"] = (
+            "Save",
+            "Сохранить"),
+
+        ["Btn.ReloadConfig"] = (
+            "Reload from disk",
+            "Перечитать с диска"),
+
+        ["Btn.FillFromExample"] = (
+            "Load example template",
+            "Подставить пример из шаблона"),
+
+        ["Log.Missing"] = (
+            "LizardSession.log not found yet (log appears after you run the game with Lizard).",
+            "LizardSession.log пока нет (файл появится после запуска игры с Lizard)."),
+
+        ["Log.TruncatedHead"] = (
+            "… Log file is large; showing the last ~384 KB only.",
+            "… Файл большой; показаны только последние ~384 КБ."),
+
+        ["Log.ReadError"] = (
+            "Could not read log: {0}",
+            "Не удалось прочитать лог: {0}"),
+
+        ["Msg.ConfigSaved"] = (
+            "LizardHooks.txt saved.",
+            "LizardHooks.txt сохранён."),
+
+        ["Msg.ConfigSavedTitle"] = (
+            "Config",
+            "Конфиг"),
+
+        ["Msg.ConfigSaveError"] = (
+            "Could not save config",
+            "Не удалось сохранить конфиг"),
+
+        ["Msg.ConfigLoadError"] = (
+            "Could not load config",
+            "Не удалось загрузить конфиг"),
+
+        ["Config.MissingFile"] = (
+            "LizardHooks.txt does not exist yet. You can paste content and Save, or install the mod with “copy from example”.",
+            "LizardHooks.txt ещё нет. Можно вставить текст и сохранить, или установить мод с копированием из примера."),
+
+        ["Msg.ExampleMissing"] = (
+            "LizardHooks.txt.example was not found next to the installer.",
+            "Рядом с установщиком не найден LizardHooks.txt.example."),
+
         ["Btn.Scan"] = (
             "Scan disks (Steam / Epic / GOG)",
             "Сканировать диски (Steam / Epic / GOG)"),
