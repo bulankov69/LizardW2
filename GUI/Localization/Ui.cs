@@ -162,6 +162,10 @@ public static class Ui
             "Type",
             "Тип"),
 
+        ["Explorer.Label.ReturnFilter"] = (
+            "Return contains",
+            "Возврат содержит"),
+
         ["Explorer.Filter.All"] = (
             "All",
             "Все"),
@@ -310,6 +314,10 @@ public static class Ui
             "Select a hook on the left to edit its flags and prototype.",
             "Слева выберите хук, чтобы менять параметры через форму."),
 
+        ["Config.Hint.Empty"] = (
+            "LizardHooks.txt is empty. Add hooks from Explorer or load the example template.",
+            "LizardHooks.txt пуст. Добавьте хуки из вкладки «Исследование» или загрузите шаблон."),
+
         ["Config.Field.DisplayName"] = (
             "Display name",
             "Отображаемое имя"),
@@ -335,8 +343,8 @@ public static class Ui
             "return (заглушка)"),
 
         ["Config.Field.ReturnHint"] = (
-            "Type true or false (runtime accepts these only). Anything else is written as false in the saved file.",
-            "Введите true или false (рантайм понимает только их; иначе в файл попадёт false)."),
+            "Examples: true/false, 123, 3.14, \"hello\". Quoted text is treated as text return.",
+            "Примеры: true/false, 123, 3.14, \"hello\". Текст указывайте в кавычках."),
 
         ["Config.Field.LogLine"] = (
             "Log line (printf)",

@@ -88,6 +88,58 @@ static std::string EscapeCString(const std::string& in) {
     return out;
 }
 
+static std::string TrimCopy(const std::string& s) {
+    size_t b = 0;
+    while (b < s.size() && (s[b] == ' ' || s[b] == '\t' || s[b] == '\r' || s[b] == '\n')) b++;
+    size_t e = s.size();
+    while (e > b && (s[e - 1] == ' ' || s[e - 1] == '\t' || s[e - 1] == '\r' || s[e - 1] == '\n')) e--;
+    return s.substr(b, e - b);
+}
+
+static void ParseReturnLiteral(const std::string& tokenRaw, HookDefinition& def) {
+    std::string token = TrimCopy(tokenRaw);
+    if (token.empty()) {
+        def.return_value_type = HookReturnValueType::Bool;
+        def.return_literal = "false";
+        return;
+    }
+    if (token.size() >= 2 && token.front() == '"' && token.back() == '"') {
+        def.return_value_type = HookReturnValueType::Text;
+        def.return_literal = UnescapeCString(token.substr(1, token.size() - 2));
+        return;
+    }
+    std::string low = token;
+    for (char& ch : low) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    if (low == "true" || low == "false") {
+        def.return_value_type = HookReturnValueType::Bool;
+        def.return_literal = (low == "true") ? "true" : "false";
+        return;
+    }
+    if (token.find_first_of(".eE") != std::string::npos) {
+        def.return_value_type = HookReturnValueType::Float;
+        def.return_literal = token;
+        return;
+    }
+    def.return_value_type = HookReturnValueType::Int32;
+    def.return_literal = token;
+}
+
+static std::string BuildReturnLiteralForSave(const HookDefinition& def) {
+    switch (def.return_value_type) {
+    case HookReturnValueType::Text:
+        return "\"" + EscapeCString(def.return_literal) + "\"";
+    case HookReturnValueType::Float:
+    case HookReturnValueType::Int32:
+        return def.return_literal.empty() ? "0" : def.return_literal;
+    case HookReturnValueType::Bool:
+    default: {
+        std::string t = def.return_literal;
+        for (char& ch : t) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        return (t == "true") ? "true" : "false";
+    }
+    }
+}
+
 static int CountDWORDPointers(const std::string& p) {
     int n = 0;
     for (size_t pos = 0; pos < p.size();) {
@@ -222,7 +274,8 @@ static void ParseHookBody(const std::string& body, HookDefinition& def) {
     def.field_interval_ms = 250;
     def.param_count = DefaultParamCountFromSignature(def.signature);
     def.enabled_on_start = true;
-    def.return_bool = false;
+    def.return_value_type = HookReturnValueType::Bool;
+    def.return_literal = "false";
     def.log_line.clear();
     def.display_name = def.full_name;
 
@@ -232,12 +285,10 @@ static void ParseHookBody(const std::string& body, HookDefinition& def) {
         def.param_count = (int)strtol(pm[1].str().c_str(), nullptr, 10);
     }
 
-    std::regex retRe(R"(\breturn\s+(\S+)\s*;)");
+    std::regex retRe(R"(\breturn\s+([^;\r\n]+)\s*;)");
     std::smatch rm;
     if (std::regex_search(body, rm, retRe)) {
-        std::string tok = rm[1].str();
-        for (char& ch : tok) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-        def.return_bool = (tok == "true");
+        ParseReturnLiteral(rm[1].str(), def);
     }
 
     std::regex printfRe(R"rx(printf\s*\(\s*"((?:\\.|[^"\\])*)"\s*\))rx");
@@ -405,7 +456,8 @@ bool SaveGameHookDefinitions(const std::vector<HookDefinition>& defs, const std:
             line += std::to_string(d.param_count);
             line += ";\n";
             line += "    return ";
-            line += d.return_bool ? "true;\n" : "false;\n";
+            line += BuildReturnLiteralForSave(d);
+            line += ";\n";
             if (!d.log_line.empty()) {
                 line += "    printf(\"";
                 line += EscapeCString(d.log_line);

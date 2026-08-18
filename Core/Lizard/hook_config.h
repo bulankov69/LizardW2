@@ -19,6 +19,13 @@ enum class HookTargetKind {
     Field,
 };
 
+enum class HookReturnValueType {
+    Bool,
+    Int32,
+    Float,
+    Text,
+};
+
 enum class FieldValueType {
     Bool,
     Int32,
@@ -46,7 +53,8 @@ struct HookDefinition {
     int param_count = 0;
     HookSignature signature = HookSignature::BoolThisMethod;
     bool enabled_on_start = true;
-    bool return_bool = false;
+    HookReturnValueType return_value_type = HookReturnValueType::Bool;
+    std::string return_literal = "false";
     std::string log_line;
 };
 
@@ -55,7 +63,11 @@ struct HookSlotRuntime {
     std::string full_name;
     bool enabled = true;
     std::string log_line;
+    HookReturnValueType return_value_type = HookReturnValueType::Bool;
     bool return_bool = false;
+    int32_t return_int32 = 0;
+    float return_float = 0.0f;
+    std::string return_text;
 };
 
 constexpr int kMaxHookSlots = 32;

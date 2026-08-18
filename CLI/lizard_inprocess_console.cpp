@@ -18,6 +18,64 @@
 
 enum class MainTab { Cheats = 0, Logs = 1, Explorer = 2 };
 
+static std::string ReturnLiteralForEditor(const HookDefinition& def) {
+    if (def.return_value_type == HookReturnValueType::Text)
+        return "\"" + def.return_literal + "\"";
+    return def.return_literal.empty() ? "false" : def.return_literal;
+}
+
+static void ParseReturnLiteralFromEditor(const std::string& input, HookDefinition& def) {
+    std::string token = input;
+    while (!token.empty() && (token.front() == ' ' || token.front() == '\t')) token.erase(token.begin());
+    while (!token.empty() && (token.back() == ' ' || token.back() == '\t')) token.pop_back();
+    if (token.empty()) token = "false";
+    if (token.size() >= 2 && token.front() == '"' && token.back() == '"') {
+        def.return_value_type = HookReturnValueType::Text;
+        def.return_literal = token.substr(1, token.size() - 2);
+        return;
+    }
+    std::string low = token;
+    for (char& ch : low) ch = (char)std::tolower((unsigned char)ch);
+    if (low == "true" || low == "false") {
+        def.return_value_type = HookReturnValueType::Bool;
+        def.return_literal = low == "true" ? "true" : "false";
+        return;
+    }
+    if (token.find_first_of(".eE") != std::string::npos) {
+        def.return_value_type = HookReturnValueType::Float;
+        def.return_literal = token;
+        return;
+    }
+    def.return_value_type = HookReturnValueType::Int32;
+    def.return_literal = token;
+}
+
+static void ApplyReturnDefToRuntimeSlot(const HookDefinition& def, HookSlotRuntime& slot) {
+    slot.return_value_type = def.return_value_type;
+    slot.return_bool = false;
+    slot.return_int32 = 0;
+    slot.return_float = 0.0f;
+    slot.return_text.clear();
+    switch (def.return_value_type) {
+    case HookReturnValueType::Text:
+        slot.return_text = def.return_literal;
+        break;
+    case HookReturnValueType::Float:
+        slot.return_float = strtof(def.return_literal.c_str(), nullptr);
+        break;
+    case HookReturnValueType::Int32:
+        slot.return_int32 = (int32_t)strtol(def.return_literal.c_str(), nullptr, 0);
+        break;
+    case HookReturnValueType::Bool:
+    default: {
+        std::string t = def.return_literal;
+        for (char& ch : t) ch = (char)std::tolower((unsigned char)ch);
+        slot.return_bool = (t == "1" || t == "true" || t == "yes");
+        break;
+    }
+    }
+}
+
 static void WriteConsoleUtf8(WORD color, const char* utf8) {
     if (!utf8) return;
     if (g_console && g_console != INVALID_HANDLE_VALUE) {
@@ -129,7 +187,7 @@ static void DrawCheatsEditPanel(const HookDefinition& def, int selectedField, co
     } else {
         printField(0, "display_name", def.display_name);
         printField(1, "enabled_on_start", def.enabled_on_start ? "true" : "false");
-        printField(2, "return_bool", def.return_bool ? "true" : "false");
+        printField(2, "return", ReturnLiteralForEditor(def));
         printField(3, "param_count", std::to_string(def.param_count));
         printField(4, "log_line", def.log_line.empty() ? "(empty)" : def.log_line);
     }
@@ -583,13 +641,17 @@ static DWORD WINAPI ThreadMain(LPVOID /*param*/) {
                     ? itRuntimeState->second
                     : defs[(size_t)i].enabled_on_start;
                 g_hook_slots[i].log_line = defs[(size_t)i].log_line;
-                g_hook_slots[i].return_bool = defs[(size_t)i].return_bool;
+                ApplyReturnDefToRuntimeSlot(defs[(size_t)i], g_hook_slots[i]);
             } else {
                 g_hook_slots[i].display_name.clear();
                 g_hook_slots[i].full_name.clear();
                 g_hook_slots[i].enabled = false;
                 g_hook_slots[i].log_line.clear();
+                g_hook_slots[i].return_value_type = HookReturnValueType::Bool;
                 g_hook_slots[i].return_bool = false;
+                g_hook_slots[i].return_int32 = 0;
+                g_hook_slots[i].return_float = 0.0f;
+                g_hook_slots[i].return_text.clear();
             }
         }
         menuCount = (defs.size() < (size_t)kMaxHookSlots) ? defs.size() : (size_t)kMaxHookSlots;
@@ -729,8 +791,11 @@ static DWORD WINAPI ThreadMain(LPVOID /*param*/) {
                             cheatsEditBuffer.enabled_on_start = !cheatsEditBuffer.enabled_on_start;
                             cheatsEditStatus = "enabled_on_start toggled.";
                         } else if (cheatsEditField == 2) {
-                            cheatsEditBuffer.return_bool = !cheatsEditBuffer.return_bool;
-                            cheatsEditStatus = "return_bool toggled.";
+                            std::string v = ReturnLiteralForEditor(cheatsEditBuffer);
+                            if (ReadAsciiLineInline("Edit return (true/false/int/float/\"text\")", v)) {
+                                ParseReturnLiteralFromEditor(v, cheatsEditBuffer);
+                                cheatsEditStatus = "return updated.";
+                            }
                         } else if (cheatsEditField == 3) {
                             cheatsEditBuffer.param_count++;
                             cheatsEditStatus = "param_count increased.";
@@ -973,7 +1038,8 @@ static DWORD WINAPI ThreadMain(LPVOID /*param*/) {
                 else
                     d.kind = h.isStatic ? HookTargetKind::Function : HookTargetKind::Method;
                 d.enabled_on_start = true;
-                d.return_bool = false;
+                d.return_value_type = HookReturnValueType::Bool;
+                d.return_literal = "false";
                 defs.push_back(d);
                 configuredMethods.insert(fullName);
                 if (SaveGameHookDefinitions(defs, cfgPath)) {

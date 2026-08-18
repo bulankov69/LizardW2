@@ -122,7 +122,17 @@ public static class LizardHooksConfigParser
     public static string NormalizeHookReturnLiteral(string? token)
     {
         var t = (token ?? "").Trim();
-        return string.Equals(t, "true", StringComparison.OrdinalIgnoreCase) ? "true" : "false";
+        if (string.IsNullOrEmpty(t))
+            return "false";
+        if (t.Length >= 2 && t[0] == '"' && t[^1] == '"')
+            return t;
+        if (string.Equals(t, "true", StringComparison.OrdinalIgnoreCase))
+            return "true";
+        if (string.Equals(t, "false", StringComparison.OrdinalIgnoreCase))
+            return "false";
+        if (double.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out _))
+            return t;
+        return $"\"{EscapeCString(t)}\"";
     }
 
     public static string StripLineComments(string s)

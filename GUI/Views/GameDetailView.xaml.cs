@@ -49,6 +49,7 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
     private readonly List<MetadataExplorerHitDto> _explorerHitBank = new();
     private readonly List<MetadataExplorerHitDto> _explorerFilteredHitBank = new();
     private ExplorerMemberFilter _explorerMemberFilter = ExplorerMemberFilter.All;
+    private string _explorerReturnTypeFilter = "";
     private int _explorerPageSize = 5;
     private const int ExplorerPageSizeMin = 1;
     private const int ExplorerPageSizeMax = 100;
@@ -108,12 +109,14 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         _explorerPageSize = 5;
         _explorerHitRows.Clear();
         _explorerDidInitialPopulate = false;
+        _explorerReturnTypeFilter = "";
         ExplorerPagerNavRow.Visibility = Visibility.Collapsed;
         ExplorerBusyHost.Visibility = Visibility.Collapsed;
         ExplorerBusyBar.IsIndeterminate = false;
         ExplorerStatusText.Text = "";
         ExplorerPerPageBox.Text = _explorerPageSize.ToString(CultureInfo.InvariantCulture);
         ExplorerPageJumpBox.Text = "1";
+        ExplorerReturnTypeFilterBox.Text = "";
         ApplyUiStrings();
         SyncQuietLaunchCheckFromSettings();
         RefreshSummaryFields();
@@ -154,7 +157,7 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         FillExampleButton.Content = Ui.T("Btn.FillFromExample");
         RemoveHookButton.Content = Ui.T("Btn.RemoveConfigHook");
         ConfigRawModeCheck.Content = Ui.T("Config.EditAsPlainText");
-        HooksSelectHint.Text = Ui.T("Config.Hint.SelectHook");
+        UpdateHookEditorHintText();
         HookNativeCaptionLabel.Text = Ui.T("Config.Field.NativeSymbol");
         HookDisplayNameCaptionLabel.Text = Ui.T("Config.Field.DisplayName");
         HookSignatureCaptionLabel.Text = Ui.T("Config.Field.SignatureKind");
@@ -182,6 +185,7 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         ExplorerPageGoButton.Content = Ui.T("Explorer.Btn.GoPage");
         ExplorerPerPageApplyButton.Content = Ui.T("Explorer.Btn.ApplyPageSize");
         ExplorerMemberFilterLabel.Text = Ui.T("Explorer.Label.MemberFilter");
+        ExplorerReturnTypeFilterLabel.Text = Ui.T("Explorer.Label.ReturnFilter");
 
         PopulateExplorerMemberFilterItems();
 
@@ -218,6 +222,7 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
 
     private void ApplyExplorerMemberFilter()
     {
+        var returnTypeNeedle = _explorerReturnTypeFilter.Trim();
         _explorerFilteredHitBank.Clear();
         foreach (var h in _explorerHitBank)
         {
@@ -225,6 +230,9 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
             if (_explorerMemberFilter == ExplorerMemberFilter.Functions && isField)
                 continue;
             if (_explorerMemberFilter == ExplorerMemberFilter.Fields && !isField)
+                continue;
+            if (!string.IsNullOrEmpty(returnTypeNeedle) &&
+                (h.ReturnType?.Contains(returnTypeNeedle, StringComparison.OrdinalIgnoreCase) != true))
                 continue;
             _explorerFilteredHitBank.Add(h);
         }
@@ -384,8 +392,23 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         errorMessage = null;
         if (ConfigRawModeCheck.IsChecked == true)
         {
-            errorMessage = Ui.T("Explorer.ConfigNeedVisualMode");
-            return false;
+            var stripped = LizardHooksConfigParser.StripLeadingUtf8Bom(ConfigEditorBox.Text ?? "");
+            if (!string.IsNullOrWhiteSpace(stripped))
+            {
+                errorMessage = Ui.T("Explorer.ConfigNeedVisualMode");
+                return false;
+            }
+
+            AssignHookModels(new ObservableCollection<LizardHookConfigEntry>());
+            HooksListBox.ItemsSource = _hookModels;
+            _hookBeingEdited = null;
+            SetRawModeCheckOnly(false);
+            ReflectHookEditorLayoutFromCheck();
+            HooksListBox.SelectedIndex = -1;
+            HookEditorPresence();
+            RefreshExplorerHitRowsConfig();
+            UpdateRemoveHookButtonState();
+            ScheduleAutoSaveFromUiChange();
         }
 
         if (_hookModels == null)
@@ -517,6 +540,8 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         SetExplorerBusy(true);
         ExplorerSearchButton.IsEnabled = false;
         ExplorerQueryBox.IsEnabled = false;
+        ExplorerReturnTypeFilterBox.IsEnabled = false;
+        ExplorerMemberFilterCombo.IsEnabled = false;
         ExplorerPrevPageButton.IsEnabled = false;
         ExplorerNextPageButton.IsEnabled = false;
         ExplorerRefreshPagingInputState();
@@ -700,6 +725,8 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
 
         var idle = !_explorerSearchInProgress && canUseExplorer;
         var hasBank = _explorerFilteredHitBank.Count > 0;
+        ExplorerMemberFilterCombo.IsEnabled = idle;
+        ExplorerReturnTypeFilterBox.IsEnabled = idle;
         ExplorerPerPageBox.IsEnabled = idle;
         ExplorerPerPageApplyButton.IsEnabled = idle;
         ExplorerPageJumpBox.IsEnabled = idle && hasBank;
@@ -810,6 +837,17 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         if (idx < 0 || idx > 2)
             idx = 0;
         _explorerMemberFilter = (ExplorerMemberFilter)idx;
+        ApplyExplorerMemberFilter();
+        ExplorerClampPageIndex();
+        ExplorerApplyPage();
+        ExplorerRefreshPagerChrome();
+        ExplorerRefreshStatusText();
+        ExplorerRefreshPagingInputState();
+    }
+
+    private void ExplorerReturnTypeFilterBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        _explorerReturnTypeFilter = ExplorerReturnTypeFilterBox.Text?.Trim() ?? "";
         ApplyExplorerMemberFilter();
         ExplorerClampPageIndex();
         ExplorerApplyPage();
@@ -1067,12 +1105,13 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         {
             if (!File.Exists(HooksPath))
             {
-                AssignHookModels(null);
-                HooksListBox.ItemsSource = null;
+                AssignHookModels(new ObservableCollection<LizardHookConfigEntry>());
+                HooksListBox.ItemsSource = _hookModels;
                 _hookBeingEdited = null;
                 ConfigEditorBox.Text = "";
-                SetRawModeCheckOnly(true);
+                SetRawModeCheckOnly(false);
                 ReflectHookEditorLayoutFromCheck();
+                HooksListBox.SelectedIndex = -1;
                 HookEditorPresence();
                 RefreshExplorerHitRowsConfig();
                 UpdateRemoveHookButtonState();
@@ -1106,6 +1145,21 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
             SetRawModeCheckOnly(false);
             ReflectHookEditorLayoutFromCheck();
             HooksListBox.SelectedIndex = 0;
+            RefreshExplorerHitRowsConfig();
+            UpdateRemoveHookButtonState();
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(stripped))
+        {
+            AssignHookModels(new ObservableCollection<LizardHookConfigEntry>());
+            HooksListBox.ItemsSource = _hookModels;
+            ConfigEditorBox.Text = "";
+            SetRawModeCheckOnly(false);
+            ReflectHookEditorLayoutFromCheck();
+            _hookBeingEdited = null;
+            HooksListBox.SelectedIndex = -1;
+            HookEditorPresence();
             RefreshExplorerHitRowsConfig();
             UpdateRemoveHookButtonState();
             return;
@@ -1159,6 +1213,7 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
 
     private void HookEditorPresence()
     {
+        UpdateHookEditorHintText();
         if (_hookBeingEdited == null)
         {
             HookEditorScroller.Visibility = Visibility.Collapsed;
@@ -1171,6 +1226,13 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         HookEditorScroller.Visibility = Visibility.Visible;
         PushModelIntoEditors(_hookBeingEdited);
         UpdateRemoveHookButtonState();
+    }
+
+    private void UpdateHookEditorHintText()
+    {
+        HooksSelectHint.Text = _hookModels == null || _hookModels.Count == 0
+            ? Ui.T("Config.Hint.Empty")
+            : Ui.T("Config.Hint.SelectHook");
     }
 
     private void UpdateRemoveHookButtonState()
@@ -1327,12 +1389,26 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         var hooks = LizardHooksConfigParser.Parse(stripped);
         if (hooks.Count == 0)
         {
-            System.Windows.MessageBox.Show(Window.GetWindow(this), Ui.T("Config.ParsePlainFailed"), Ui.T("Msg.Error"), MessageBoxButton.OK,
-                MessageBoxImage.Information);
+            if (!string.IsNullOrWhiteSpace(stripped))
+            {
+                System.Windows.MessageBox.Show(Window.GetWindow(this), Ui.T("Config.ParsePlainFailed"), Ui.T("Msg.Error"), MessageBoxButton.OK,
+                    MessageBoxImage.Information);
 
-            SetRawModeCheckOnly(true);
+                SetRawModeCheckOnly(true);
+                ReflectHookEditorLayoutFromCheck();
+                UpdateRemoveHookButtonState();
+                return;
+            }
+
+            AssignHookModels(new ObservableCollection<LizardHookConfigEntry>());
+            HooksListBox.ItemsSource = _hookModels;
+            _hookBeingEdited = null;
             ReflectHookEditorLayoutFromCheck();
+            HooksListBox.SelectedIndex = -1;
+            HookEditorPresence();
+            RefreshExplorerHitRowsConfig();
             UpdateRemoveHookButtonState();
+            ScheduleAutoSaveFromUiChange();
             return;
         }
 

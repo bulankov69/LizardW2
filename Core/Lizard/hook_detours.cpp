@@ -74,6 +74,23 @@ static void PrintLogLine(const HookSlotRuntime& c) {
     LizardLogRawUtf8(c.log_line.c_str());
 }
 
+static uintptr_t GetConfiguredReturnRaw(const HookSlotRuntime& c) {
+    switch (c.return_value_type) {
+    case HookReturnValueType::Text:
+        return (uintptr_t)(c.return_text.empty() ? nullptr : c.return_text.c_str());
+    case HookReturnValueType::Float: {
+        uint32_t bits = 0;
+        memcpy(&bits, &c.return_float, sizeof(bits));
+        return (uintptr_t)bits;
+    }
+    case HookReturnValueType::Int32:
+        return (uintptr_t)(int64_t)c.return_int32;
+    case HookReturnValueType::Bool:
+    default:
+        return c.return_bool ? 1u : 0u;
+    }
+}
+
 static std::mutex g_observedInstancesMutex;
 static std::unordered_map<std::string, uintptr_t> g_observedClassInstance;
 static std::unordered_set<std::string> g_observedClassInstanceLogged;
@@ -132,57 +149,57 @@ bool LizardTryGetObservedInstanceForClass(const char* namespaze, const char* cla
 }
 
 #define DEF_METHOD(N) \
-    static bool __stdcall Detour_Method_##N(DWORD* method) { \
+    static uintptr_t __stdcall Detour_Method_##N(DWORD* method) { \
         const auto& c = g_hook_slots[N]; \
         if (!c.enabled && g_hook_originals[N]) { \
-            return ((bool(__fastcall*)(DWORD*))g_hook_originals[N])(method); \
+            return ((uintptr_t(__fastcall*)(DWORD*))g_hook_originals[N])(method); \
         } \
         PrintLogLine(c); \
-        return c.return_bool; \
+        return GetConfiguredReturnRaw(c); \
     }
 
 #define DEF_THIS_METHOD(N) \
-    static bool __stdcall Detour_ThisMethod_##N(DWORD* __this, DWORD* method) { \
+    static uintptr_t __stdcall Detour_ThisMethod_##N(DWORD* __this, DWORD* method) { \
         LizardObserveInstanceForSlot(N, (uintptr_t)__this); \
         const auto& c = g_hook_slots[N]; \
         if (!c.enabled && g_hook_originals[N]) { \
-            return ((bool(__fastcall*)(DWORD*, DWORD*))g_hook_originals[N])(__this, method); \
+            return ((uintptr_t(__fastcall*)(DWORD*, DWORD*))g_hook_originals[N])(__this, method); \
         } \
         PrintLogLine(c); \
-        return c.return_bool; \
+        return GetConfiguredReturnRaw(c); \
     }
 
 #define DEF_THIS_SCENES(N) \
-    static bool __stdcall Detour_ThisScenes_##N(DWORD* __this, DWORD* scenes, DWORD* method) { \
+    static uintptr_t __stdcall Detour_ThisScenes_##N(DWORD* __this, DWORD* scenes, DWORD* method) { \
         LizardObserveInstanceForSlot(N, (uintptr_t)__this); \
         const auto& c = g_hook_slots[N]; \
         if (!c.enabled && g_hook_originals[N]) { \
-            return ((bool(__fastcall*)(DWORD*, DWORD*, DWORD*))g_hook_originals[N])(__this, scenes, method); \
+            return ((uintptr_t(__fastcall*)(DWORD*, DWORD*, DWORD*))g_hook_originals[N])(__this, scenes, method); \
         } \
         PrintLogLine(c); \
-        return c.return_bool; \
+        return GetConfiguredReturnRaw(c); \
     }
 
 #define DEF_THIS_4(N) \
-    static bool __stdcall Detour_This4_##N(DWORD* a, DWORD* b, DWORD* c, DWORD* method) { \
+    static uintptr_t __stdcall Detour_This4_##N(DWORD* a, DWORD* b, DWORD* c, DWORD* method) { \
         LizardObserveInstanceForSlot(N, (uintptr_t)a); \
         const auto& slot = g_hook_slots[N]; \
         if (!slot.enabled && g_hook_originals[N]) { \
-            return ((bool(__fastcall*)(DWORD*, DWORD*, DWORD*, DWORD*))g_hook_originals[N])(a, b, c, method); \
+            return ((uintptr_t(__fastcall*)(DWORD*, DWORD*, DWORD*, DWORD*))g_hook_originals[N])(a, b, c, method); \
         } \
         PrintLogLine(slot); \
-        return slot.return_bool; \
+        return GetConfiguredReturnRaw(slot); \
     }
 
 #define DEF_THIS_5(N) \
-    static bool __stdcall Detour_This5_##N(DWORD* __this, DWORD* price, DWORD* showAlert, DWORD* callback, DWORD* method) { \
+    static uintptr_t __stdcall Detour_This5_##N(DWORD* __this, DWORD* price, DWORD* showAlert, DWORD* callback, DWORD* method) { \
         LizardObserveInstanceForSlot(N, (uintptr_t)__this); \
         const auto& c = g_hook_slots[N]; \
         if (!c.enabled && g_hook_originals[N]) { \
-            return ((bool(__fastcall*)(DWORD*, DWORD*, DWORD*, DWORD*, DWORD*))g_hook_originals[N])(__this, price, showAlert, callback, method); \
+            return ((uintptr_t(__fastcall*)(DWORD*, DWORD*, DWORD*, DWORD*, DWORD*))g_hook_originals[N])(__this, price, showAlert, callback, method); \
         } \
         PrintLogLine(c); \
-        return c.return_bool; \
+        return GetConfiguredReturnRaw(c); \
     }
 
 #define DEF_ALL(N) \
@@ -267,69 +284,69 @@ static void* const kTable_This5[32] = {
 };
 
 #define DEF_MONO_0(N) \
-    static bool LIZARD_MONO_DETOUR_CC Detour_Mono0_##N() { \
+    static uintptr_t LIZARD_MONO_DETOUR_CC Detour_Mono0_##N() { \
         LIZARD_MONO_DETOUR_PROLOG() \
         const auto& c = g_hook_slots[N]; \
         if (!c.enabled && g_hook_originals[N]) { \
-            return ((bool(LIZARD_MONO_ORIG_CC*)())g_hook_originals[N])(); \
+            return ((uintptr_t(LIZARD_MONO_ORIG_CC*)())g_hook_originals[N])(); \
         } \
         PrintLogLine(c); \
-        return c.return_bool; \
+        return GetConfiguredReturnRaw(c); \
     }
 
 #define DEF_MONO_1(N) \
-    static bool LIZARD_MONO_DETOUR_CC Detour_Mono1_##N(DWORD* a1) { \
+    static uintptr_t LIZARD_MONO_DETOUR_CC Detour_Mono1_##N(DWORD* a1) { \
         LIZARD_MONO_DETOUR_PROLOG() \
         const auto& c = g_hook_slots[N]; \
         if (!c.enabled && g_hook_originals[N]) { \
-            return ((bool(LIZARD_MONO_ORIG_CC*)(DWORD*))g_hook_originals[N])(a1); \
+            return ((uintptr_t(LIZARD_MONO_ORIG_CC*)(DWORD*))g_hook_originals[N])(a1); \
         } \
         PrintLogLine(c); \
-        return c.return_bool; \
+        return GetConfiguredReturnRaw(c); \
     }
 
 #define DEF_MONO_2(N) \
-    static bool LIZARD_MONO_DETOUR_CC Detour_Mono2_##N(DWORD* a1, DWORD* a2) { \
+    static uintptr_t LIZARD_MONO_DETOUR_CC Detour_Mono2_##N(DWORD* a1, DWORD* a2) { \
         LIZARD_MONO_DETOUR_PROLOG() \
         const auto& c = g_hook_slots[N]; \
         if (!c.enabled && g_hook_originals[N]) { \
-            return ((bool(LIZARD_MONO_ORIG_CC*)(DWORD*, DWORD*))g_hook_originals[N])(a1, a2); \
+            return ((uintptr_t(LIZARD_MONO_ORIG_CC*)(DWORD*, DWORD*))g_hook_originals[N])(a1, a2); \
         } \
         PrintLogLine(c); \
-        return c.return_bool; \
+        return GetConfiguredReturnRaw(c); \
     }
 
 #define DEF_MONO_3(N) \
-    static bool LIZARD_MONO_DETOUR_CC Detour_Mono3_##N(DWORD* a1, DWORD* a2, DWORD* a3) { \
+    static uintptr_t LIZARD_MONO_DETOUR_CC Detour_Mono3_##N(DWORD* a1, DWORD* a2, DWORD* a3) { \
         LIZARD_MONO_DETOUR_PROLOG() \
         const auto& c = g_hook_slots[N]; \
         if (!c.enabled && g_hook_originals[N]) { \
-            return ((bool(LIZARD_MONO_ORIG_CC*)(DWORD*, DWORD*, DWORD*))g_hook_originals[N])(a1, a2, a3); \
+            return ((uintptr_t(LIZARD_MONO_ORIG_CC*)(DWORD*, DWORD*, DWORD*))g_hook_originals[N])(a1, a2, a3); \
         } \
         PrintLogLine(c); \
-        return c.return_bool; \
+        return GetConfiguredReturnRaw(c); \
     }
 
 #define DEF_MONO_4(N) \
-    static bool LIZARD_MONO_DETOUR_CC Detour_Mono4_##N(DWORD* a1, DWORD* a2, DWORD* a3, DWORD* a4) { \
+    static uintptr_t LIZARD_MONO_DETOUR_CC Detour_Mono4_##N(DWORD* a1, DWORD* a2, DWORD* a3, DWORD* a4) { \
         LIZARD_MONO_DETOUR_PROLOG() \
         const auto& c = g_hook_slots[N]; \
         if (!c.enabled && g_hook_originals[N]) { \
-            return ((bool(LIZARD_MONO_ORIG_CC*)(DWORD*, DWORD*, DWORD*, DWORD*))g_hook_originals[N])(a1, a2, a3, a4); \
+            return ((uintptr_t(LIZARD_MONO_ORIG_CC*)(DWORD*, DWORD*, DWORD*, DWORD*))g_hook_originals[N])(a1, a2, a3, a4); \
         } \
         PrintLogLine(c); \
-        return c.return_bool; \
+        return GetConfiguredReturnRaw(c); \
     }
 
 #define DEF_MONO_5(N) \
-    static bool LIZARD_MONO_DETOUR_CC Detour_Mono5_##N(DWORD* a1, DWORD* a2, DWORD* a3, DWORD* a4, DWORD* a5) { \
+    static uintptr_t LIZARD_MONO_DETOUR_CC Detour_Mono5_##N(DWORD* a1, DWORD* a2, DWORD* a3, DWORD* a4, DWORD* a5) { \
         LIZARD_MONO_DETOUR_PROLOG() \
         const auto& c = g_hook_slots[N]; \
         if (!c.enabled && g_hook_originals[N]) { \
-            return ((bool(LIZARD_MONO_ORIG_CC*)(DWORD*, DWORD*, DWORD*, DWORD*, DWORD*))g_hook_originals[N])(a1, a2, a3, a4, a5); \
+            return ((uintptr_t(LIZARD_MONO_ORIG_CC*)(DWORD*, DWORD*, DWORD*, DWORD*, DWORD*))g_hook_originals[N])(a1, a2, a3, a4, a5); \
         } \
         PrintLogLine(c); \
-        return c.return_bool; \
+        return GetConfiguredReturnRaw(c); \
     }
 
 #define DEF_ALL_MONO(N) \

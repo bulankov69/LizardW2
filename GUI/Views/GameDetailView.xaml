@@ -421,6 +421,7 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" MinHeight="160" />
                         </Grid.RowDefinitions>
                         <TextBlock x:Name="ExplorerBridgeMissingText"
@@ -470,8 +471,23 @@
                                     MinWidth="120"
                                     Padding="18,10" />
                         </Grid>
+                        <WrapPanel Grid.Row="3"
+                                   Margin="0,0,0,8"
+                                   Orientation="Horizontal">
+                            <TextBlock x:Name="ExplorerReturnTypeFilterLabel"
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,6,6"
+                                       Style="{StaticResource Ui.Text.Caption}" />
+                            <TextBox x:Name="ExplorerReturnTypeFilterBox"
+                                     Width="180"
+                                     MinHeight="32"
+                                     Margin="0,0,8,6"
+                                     VerticalContentAlignment="Center"
+                                     Style="{StaticResource Ui.Field}"
+                                     TextChanged="ExplorerReturnTypeFilterBox_TextChanged" />
+                        </WrapPanel>
                         <StackPanel x:Name="ExplorerBusyHost"
-                                    Grid.Row="3"
+                                    Grid.Row="4"
                                     Margin="0,0,0,8"
                                     Visibility="Collapsed">
                             <ProgressBar x:Name="ExplorerBusyBar"
@@ -481,12 +497,12 @@
                                          Background="{DynamicResource Brush.InnerChrome}" />
                         </StackPanel>
                         <TextBlock x:Name="ExplorerStatusText"
-                                   Grid.Row="4"
+                                   Grid.Row="5"
                                    Style="{StaticResource Ui.Text.Caption}"
                                    TextWrapping="Wrap"
                                    Margin="0,0,0,6" />
                         <StackPanel x:Name="ExplorerPagerPanel"
-                                    Grid.Row="5"
+                                    Grid.Row="6"
                                     Margin="0,0,0,8"
                                     Visibility="Visible">
                             <StackPanel x:Name="ExplorerPagerNavRow"
@@ -545,7 +561,7 @@
                             </WrapPanel>
                         </StackPanel>
                         <ListView x:Name="ExplorerHitsList"
-                                  Grid.Row="6"
+                                  Grid.Row="7"
                                   BorderThickness="0"
                                   Background="Transparent"
                                   Style="{StaticResource Ui.ListView}">

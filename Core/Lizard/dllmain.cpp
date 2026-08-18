@@ -25,6 +25,33 @@ static bool s_minhookInitialized = false;
 // Set by launcher via LIZARD_QUIET_LAUNCH=1 / true / yes (also works from Steam: cmd /c "set VAR=1 & %command%").
 static bool g_quietLaunch;
 
+static void ApplyHookReturnDefinitionToSlot(const HookDefinition& def, HookSlotRuntime& slot) {
+    slot.return_value_type = def.return_value_type;
+    slot.return_bool = false;
+    slot.return_int32 = 0;
+    slot.return_float = 0.0f;
+    slot.return_text.clear();
+
+    switch (def.return_value_type) {
+    case HookReturnValueType::Text:
+        slot.return_text = def.return_literal;
+        break;
+    case HookReturnValueType::Float:
+        slot.return_float = strtof(def.return_literal.c_str(), nullptr);
+        break;
+    case HookReturnValueType::Int32:
+        slot.return_int32 = (int32_t)strtol(def.return_literal.c_str(), nullptr, 0);
+        break;
+    case HookReturnValueType::Bool:
+    default: {
+        std::string t = def.return_literal;
+        for (char& ch : t) ch = (char)std::tolower((unsigned char)ch);
+        slot.return_bool = (t == "1" || t == "true" || t == "yes");
+        break;
+    }
+    }
+}
+
 struct FieldRuntimeOverride {
     HookDefinition def;
     int slot = -1;
@@ -1018,7 +1045,7 @@ static DWORD WINAPI ThreadMain(LPVOID /*param*/) {
             g_hook_slots[(int)i].full_name = d.full_name;
             g_hook_slots[(int)i].enabled = d.enabled_on_start;
             g_hook_slots[(int)i].log_line = d.log_line;
-            g_hook_slots[(int)i].return_bool = d.return_bool;
+            ApplyHookReturnDefinitionToSlot(d, g_hook_slots[(int)i]);
         }
         if (!defs.empty()) {
             int unresolved = rehookFromCurrentDefs();
