@@ -70,7 +70,6 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
     public void ApplyUiStrings()
     {
         BackButton.Content = Ui.T("Btn.Back");
-        LaunchGameButton.Content = Ui.T("Btn.LaunchGame");
         CopyHooksCheck.Content = Ui.T("Chk.CopyHooks");
         RemoveHooksCheck.Content = Ui.T("Chk.RemoveHooks");
         QuietLaunchCheck.Content = Ui.T("Chk.QuietLaunch");
@@ -107,6 +106,25 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         }
 
         SyncHeroModButton();
+        if (_game != null)
+            SyncLaunchCloseButton();
+    }
+
+    private void SyncLaunchCloseButton()
+    {
+        if (_game is not { } g)
+            return;
+
+        if (g.IsRunning)
+        {
+            LaunchGameButton.Content = Ui.T("Btn.CloseGame");
+            LaunchGameButton.Style = (Style)FindResource("Ui.Button.Danger");
+        }
+        else
+        {
+            LaunchGameButton.Content = Ui.T("Btn.LaunchGame");
+            LaunchGameButton.Style = (Style)FindResource("Ui.Button.LaunchHero");
+        }
     }
 
     private void PopulateSignatureComboItems()
@@ -150,8 +168,10 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         SummaryCompatBox.Text =
             $"{g.CompatibilitySummary}\n{Ui.Format("Details.ProcessArch", g.Architecture)}\n" +
             (g.IsIl2Cpp ? Ui.T("Details.Il2Cpp") : Ui.T("Details.RuntimeMono"));
+        QuietLaunchCheck.Visibility = g.IsRunning ? Visibility.Collapsed : Visibility.Visible;
         LaunchGameButton.IsEnabled =
-            !string.IsNullOrWhiteSpace(g.ExePath) && File.Exists(g.ExePath);
+            g.IsRunning || (!string.IsNullOrWhiteSpace(g.ExePath) && File.Exists(g.ExePath));
+        SyncLaunchCloseButton();
         SyncHeroModButton();
     }
 
@@ -219,6 +239,13 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
     {
         if (_game is not { } game)
             return;
+
+        if (game.IsRunning)
+        {
+            GameClosePrompt.TryCloseWithConfirmation(Window.GetWindow(this), game);
+            RefreshFromShell();
+            return;
+        }
 
         var quiet = QuietLaunchCheck.IsChecked == true;
         if (!LauncherGameProcess.TryStart(game, quiet, out var err))

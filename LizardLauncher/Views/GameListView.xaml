@@ -124,7 +124,7 @@
                 <ListView.ContextMenu>
                     <ContextMenu Opened="GamesContextMenu_Opened">
                         <MenuItem x:Name="CtxLaunchItem"
-                                  Click="CtxLaunch_Click" />
+                                  Click="CtxLaunchOrClose_Click" />
                         <MenuItem x:Name="CtxInstallModItem"
                                   Click="CtxInstallMod_Click" />
                         <Separator />

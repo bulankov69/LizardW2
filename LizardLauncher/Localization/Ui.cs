@@ -262,6 +262,26 @@ public static class Ui
             "Remove from favorites",
             "Убрать из избранного"),
 
+        ["Btn.CloseGame"] = (
+            "Close game",
+            "Закрыть игру"),
+
+        ["Ctx.CloseGame"] = (
+            "Close game",
+            "Закрыть игру"),
+
+        ["Msg.CloseGameTitle"] = (
+            "Close game",
+            "Закрытие игры"),
+
+        ["Msg.CloseGameConfirm"] = (
+            "Terminate this game process (and its child processes)? Unsaved progress may be lost.",
+            "Завершить процесс игры (и дочерние процессы)? Несохранённый прогресс может быть потерян."),
+
+        ["Msg.CloseGameNotRunning"] = (
+            "The game does not appear to be running (process not found).",
+            "Игра не найдена среди запущенных процессов."),
+
         ["Msg.LaunchError"] = (
             "Could not start the game: {0}",
             "Не удалось запустить игру: {0}"),

@@ -319,16 +319,23 @@ public partial class GameListView : System.Windows.Controls.UserControl
             return;
         }
 
-        CtxLaunchItem.Header = Ui.T("Ctx.Launch");
+        CtxLaunchItem.Header = g.IsRunning ? Ui.T("Ctx.CloseGame") : Ui.T("Ctx.Launch");
         CtxInstallModItem.Header = g.LizardFilesPresent ? Ui.T("Ctx.UninstallMod") : Ui.T("Ctx.InstallMod");
         CtxFavoriteItem.Header = g.IsFavorite ? Ui.T("Ctx.RemoveFavorite") : Ui.T("Ctx.AddFavorite");
     }
 
-    private void CtxLaunch_Click(object sender, RoutedEventArgs e)
+    private void CtxLaunchOrClose_Click(object sender, RoutedEventArgs e)
     {
         var g = ContextTargetGame();
         if (g == null)
             return;
+
+        if (g.IsRunning)
+        {
+            GameClosePrompt.TryCloseWithConfirmation(Window.GetWindow(this), g);
+            RefreshGamesView();
+            return;
+        }
 
         var quiet = LauncherSettingsStorage.LoadQuietLaunch();
         if (!LauncherGameProcess.TryStart(g, quiet, out var err))

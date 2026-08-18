@@ -17,8 +17,57 @@ internal static class GameRunningProbe
 
     public static bool IsExeRunning(string? exePath)
     {
+        var sink = new List<Process>();
+        try
+        {
+            CollectMatchingProcesses(exePath, sink);
+            return sink.Count > 0;
+        }
+        finally
+        {
+            foreach (var p in sink)
+                p.Dispose();
+        }
+    }
+
+    /// <summary>Kill all processes whose image path matches <paramref name="exePath"/>.</summary>
+    /// <returns>false if none matched or kill threw.</returns>
+    public static bool TryKillGame(string? exePath, out string? errorMessage)
+    {
+        errorMessage = null;
+        var sink = new List<Process>();
+        try
+        {
+            CollectMatchingProcesses(exePath, sink);
+            if (sink.Count == 0)
+                return false;
+
+            foreach (var p in sink)
+            {
+                try
+                {
+                    p.Kill(entireProcessTree: true);
+                }
+                catch (Exception ex)
+                {
+                    errorMessage = ex.Message;
+                    return false;
+                }
+            }
+
+            return true;
+        }
+        finally
+        {
+            foreach (var p in sink)
+                p.Dispose();
+        }
+    }
+
+    private static void CollectMatchingProcesses(string? exePath, ICollection<Process> sink)
+    {
         if (string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath))
-            return false;
+            return;
 
         string full;
         try
@@ -27,52 +76,45 @@ internal static class GameRunningProbe
         }
         catch
         {
-            return false;
+            return;
         }
 
         var baseName = Path.GetFileNameWithoutExtension(full);
         if (string.IsNullOrEmpty(baseName))
-            return false;
+            return;
 
-        Process[]? list = null;
-        try
+        Process[] list = Process.GetProcessesByName(baseName);
+        foreach (var p in list)
         {
-            list = Process.GetProcessesByName(baseName);
-            foreach (var p in list)
+            try
             {
+                var path = p.MainModule?.FileName;
+                if (string.IsNullOrEmpty(path))
+                {
+                    p.Dispose();
+                    continue;
+                }
+
+                string fullProc;
                 try
                 {
-                    var path = p.MainModule?.FileName;
-                    if (string.IsNullOrEmpty(path))
-                        continue;
-                    string fullProc;
-                    try
-                    {
-                        fullProc = Path.GetFullPath(path);
-                    }
-                    catch
-                    {
-                        continue;
-                    }
-
-                    if (string.Equals(fullProc, full, StringComparison.OrdinalIgnoreCase))
-                        return true;
+                    fullProc = Path.GetFullPath(path);
                 }
                 catch
                 {
-                    // Access denied or 32/64-bit WOW mismatch — skip
+                    p.Dispose();
+                    continue;
                 }
-            }
-        }
-        finally
-        {
-            if (list != null)
-            {
-                foreach (var p in list)
+
+                if (string.Equals(fullProc, full, StringComparison.OrdinalIgnoreCase))
+                    sink.Add(p);
+                else
                     p.Dispose();
             }
+            catch
+            {
+                p.Dispose();
+            }
         }
-
-        return false;
     }
 }
