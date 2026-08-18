@@ -8,7 +8,6 @@
             <RowDefinition Height="*" MinHeight="200" />
         </Grid.RowDefinitions>
 
-        <!-- Герой: название, статусы, запуск -->
         <Border Grid.Row="0"
                 Style="{StaticResource Ui.InnerChrome}"
                 Margin="0,0,0,8"
@@ -92,7 +91,6 @@
             </Grid>
         </Border>
 
-        <!-- Вкладки снизу занимают оставшуюся высоту -->
         <Border Grid.Row="1"
                 Style="{StaticResource Card}"
                 Padding="2,2,2,2"
@@ -198,7 +196,6 @@
                                   Margin="0,0,0,8"
                                   Checked="ConfigRawModeCheck_OnCheckedChanged"
                                   Unchecked="ConfigRawModeCheck_OnCheckedChanged" />
-                        <!-- Plain-text редактор и визуальный режим делят строку -->
                         <Grid Grid.Row="3"
                               VerticalAlignment="Stretch"
                               MinHeight="200">

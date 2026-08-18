@@ -1,7 +1,6 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
-    <!-- Dark-only palette -->
     <Color x:Key="Color.Page">#0B1220</Color>
     <Color x:Key="Color.Card">#151C2C</Color>
     <Color x:Key="Color.Border">#2D3A52</Color>
@@ -17,7 +16,6 @@
     <Color x:Key="Color.ListRowHover">#243047</Color>
     <Color x:Key="Color.GridHeaderBackground">#1C2639</Color>
     <Color x:Key="Color.DangerButtonBorder">#991B1B</Color>
-    <!-- Slightly recessed panels inside cards -->
     <Color x:Key="Color.InnerChrome">#0E1524</Color>
     <SolidColorBrush x:Key="Brush.InnerChrome" Color="{StaticResource Color.InnerChrome}" />
 

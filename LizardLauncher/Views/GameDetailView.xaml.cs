@@ -21,7 +21,6 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
     private ObservableCollection<LizardHookConfigEntry>? _hookModels;
     private LizardHookConfigEntry? _hookBeingEdited;
 
-    /// <summary>Гасит порождённые события при программном переключении «режим текста».</summary>
     private bool _suppressHookRawUi;
 
     private bool _suppressSignatureCombo;
@@ -137,19 +136,21 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         GameTitleText.Text = g.Title;
         ChipSource.Text = g.SourceDisplay;
         ChipArch.Text = g.Architecture;
-        ChipMeta.Text = $"{Ui.T("Col.Meta")} {g.MetadataVersionDisplay}";
+        ChipMeta.Text = g.IsIl2Cpp
+            ? $"{Ui.T("Col.Meta")} {g.MetadataVersionDisplay}"
+            : $"{Ui.T("Col.Runtime")}: {g.RuntimeDisplay}";
         ChipMod.Text = $"{Ui.T("Col.Mod")}: {g.LizardInstalledDisplay}";
         ChipModBorder.Style = (System.Windows.Style)FindResource(g.LizardFilesPresent ? "Ui.BadgeAccent" : "Ui.Badge");
         SummaryPathBox.Text = g.GameRoot;
         SummaryExeBox.Text = g.ExePath;
         SummaryCompatBox.Text =
-            $"{g.CompatibilitySummary}\n{Ui.Format("Details.ProcessArch", g.Architecture)}\n{Ui.T("Details.Il2Cpp")}";
+            $"{g.CompatibilitySummary}\n{Ui.Format("Details.ProcessArch", g.Architecture)}\n" +
+            (g.IsIl2Cpp ? Ui.T("Details.Il2Cpp") : Ui.T("Details.RuntimeMono"));
         LaunchGameButton.IsEnabled =
             !string.IsNullOrWhiteSpace(g.ExePath) && File.Exists(g.ExePath);
         SyncHeroModButton();
     }
 
-    /// <summary>Одна кнопка: Install или Uninstall в зависимости от установленного мода.</summary>
     private void SyncHeroModButton()
     {
         if (_game is not { } g)
@@ -160,7 +161,7 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         HeroModButton.Style = (Style)FindResource(installed ? "Ui.Button.Danger" : "Ui.Button.Primary");
         HeroModButton.IsEnabled = installed
             ? true
-            : g.IsIl2Cpp && Shell != null && Shell.InstallService.CanInstall(g, out _);
+            : Shell != null && Shell.InstallService.CanInstall(g, out _);
     }
 
     private void HeroModButton_Click(object sender, RoutedEventArgs e)
@@ -295,10 +296,10 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
             Architecture = g.Architecture,
             Is64Bit = g.Is64Bit,
             MetadataVersion = g.MetadataVersion,
-            CompatibilitySummary = Il2CppMetadataReader.SummarizeCompatibility(g.MetadataVersion),
-            IsIl2Cpp = g.IsIl2Cpp,
+            CompatibilitySummary = g.CompatibilitySummary,
+            ScriptingKind = g.ScriptingKind,
             MetadataPath = g.MetadataPath,
-            LizardFilesPresent = installed
+            LizardFilesPresent = installed,
         };
 
     private void RefreshLogs_Click(object sender, RoutedEventArgs e) => RefreshLogs();
@@ -409,7 +410,6 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         }
     }
 
-    /// <summary>Заполняет UI из текста конфига: структурированный список или один текстовый редактор.</summary>
     private void ApplyHooksConfigFromDiskText(string utf8Content)
     {
         var stripped = LizardHooksConfigParser.StripLeadingUtf8Bom(utf8Content);

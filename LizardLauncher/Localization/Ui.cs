@@ -15,12 +15,52 @@ public static class Ui
             "LizardW2Hack"),
 
         ["App.Tagline"] = (
-            "Find Il2CPP Unity installs, attach the Doorstop+Lizard bundle, tweak hooks — all from one launcher.",
-            "Поиск Il2CPP-игр: Doorstop+Lizard из вашей сборки, хуки, логи — всё из одного лаунчера."),
+            "Find Unity games (Il2CPP or Mono), attach Doorstop+Lizard, tweak hooks — from one launcher.",
+            "Поиск Unity-игр (Il2CPP или Mono), Doorstop+Lizard, хуки и логи — из одного лаунчера."),
+
+        ["Disclaimer.WindowTitle"] = (
+            "Notice",
+            "Уведомление"),
+
+        ["Disclaimer.Heading"] = (
+            "Before you continue",
+            "Прежде чем продолжить"),
+
+        ["Disclaimer.Body"] = (
+            "This launcher does not always work: games and Unity versions differ, and edge cases are common.\n\nIf you can help — testing, bug reports, pull requests — check out the project on GitHub (PotJoke/LizardW2Hack). Contributions are very welcome.",
+            "Лаунчер работает не всегда: игры и версии Unity разные, нестандартные случаи встречаются часто.\n\nЕсли можете помочь — тестирование, issues, pull requests — загляните в репозиторий на GitHub (PotJoke/LizardW2Hack). Любая помощь приветствуется."),
+
+        ["Disclaimer.Checkbox"] = (
+            "Don't show this message again",
+            "Больше не показывать это сообщение"),
+
+        ["Disclaimer.Ok"] = (
+            "Continue",
+            "Продолжить"),
+
+        ["Update.WindowTitle"] = (
+            "Update",
+            "Обновление"),
+
+        ["Update.Available.Title"] = (
+            "Update available",
+            "Доступно обновление"),
+
+        ["Update.Btn.Later"] = (
+            "Not now",
+            "Позже"),
+
+        ["Update.Btn.Download"] = (
+            "Open download",
+            "Открыть загрузку"),
+
+        ["Update.Available.Body"] = (
+            "Release {0} is available on GitHub (you have {1}). Open the ZIP download in your browser?\n\nIf there are several archives, the preferred launcher ZIP is chosen when its file name contains \"launcher\" or \"lizard\".",
+            "На GitHub опубликован релиз {0} (у вас {1}). Открыть загрузку ZIP в браузере?\n\nЕсли вложений несколько, предпочитается архив с «launcher» или «lizard» в имени файла."),
 
         ["Intro"] = (
-            "Il2CPP Unity: finds games with GameAssembly.dll and global-metadata.dat. Doorstop files from Release\\x64 or Release\\x86 are copied next to the game .exe.",
-            "Il2CPP Unity: поиск игр с GameAssembly.dll и global-metadata.dat. Рядом с .exe копируются файлы Doorstop из Release\\x64 или Release\\x86."),
+            "Unity Il2CPP: GameAssembly.dll + global-metadata.dat. Unity Mono: *_Data/Managed/Assembly-CSharp.dll (no GameAssembly). Doorstop files from Release\\x64 or Release\\x86 are copied next to the game .exe.",
+            "Il2CPP: GameAssembly.dll и global-metadata.dat. Mono: *_Data/Managed/Assembly-CSharp.dll (без GameAssembly). Doorstop из Release\\x64 или Release\\x86 копируется рядом с .exe."),
 
         ["List.Hint"] = (
             "Click a game (or focus the list and press Enter) to open it: big Launch, info, hooks config, and session log.",
@@ -246,6 +286,26 @@ public static class Ui
             "https://github.com/PotJoke/LizardW2Hack",
             "https://github.com/PotJoke/LizardW2Hack"),
 
+        ["Github.LauncherVersion"] = (
+            "Launcher {0}",
+            "Лаунчер {0}"),
+
+        ["Col.Runtime"] = (
+            "Runtime",
+            "Рантайм"),
+
+        ["Runtime.Il2Cpp"] = (
+            "Il2CPP",
+            "Il2CPP"),
+
+        ["Runtime.Mono"] = (
+            "Mono",
+            "Mono"),
+
+        ["Meta.MonoScripting"] = (
+            "Mono scripting (managed Assembly-CSharp)",
+            "Mono (Assembly-CSharp, управляемый код)"),
+
         ["Col.Game"] = (
             "Game",
             "Игра"),
@@ -310,6 +370,10 @@ public static class Ui
             "Il2CPP: yes",
             "Il2CPP: да"),
 
+        ["Details.RuntimeMono"] = (
+            "Mono scripting backend",
+            "Скриптовый бэкенд Mono"),
+
         ["InstalledYes"] = (
             "yes",
             "да"),
@@ -331,8 +395,8 @@ public static class Ui
             "Каталог артефактов: {0}"),
 
         ["Status.ScanResult"] = (
-            "Il2CPP games found: {0}.  {1}",
-            "Найдено игр (Il2CPP): {0}.  {1}"),
+            "Games found: {0}.  {1}",
+            "Найдено игр: {0}.  {1}"),
 
         ["Msg.ScanError"] = (
             "Scan error",
@@ -343,8 +407,8 @@ public static class Ui
             "Папка"),
 
         ["Msg.FolderEmpty"] = (
-            "No Il2CPP game in the selected folder (need GameAssembly.dll + global-metadata.dat under *_Data).",
-            "В выбранной папке не найдено Il2CPP-сборки (GameAssembly.dll + global-metadata.dat рядом с *_Data)."),
+            "No supported Unity game in the folder (Il2CPP: GameAssembly.dll + global-metadata.dat; Mono: *_Data/Managed/Assembly-CSharp.dll, no GameAssembly).",
+            "В папке не найдена поддерживаемая Unity-сборка (Il2CPP: GameAssembly.dll + global-metadata.dat; Mono: *_Data/Managed/Assembly-CSharp.dll без GameAssembly)."),
 
         ["Msg.FolderAdded"] = (
             "Added: {0}.",

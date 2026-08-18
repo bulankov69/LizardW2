@@ -19,6 +19,7 @@ public partial class GameListView : System.Windows.Controls.UserControl
     private static readonly string[] SortPropertyByColumnIndex =
     {
         nameof(GameCandidate.Title),
+        nameof(GameCandidate.ScriptingKind),
         nameof(GameCandidate.SourceKind),
         nameof(GameCandidate.Architecture),
         nameof(GameCandidate.MetadataVersion),
@@ -27,7 +28,6 @@ public partial class GameListView : System.Windows.Controls.UserControl
 
     public ILauncherShell? Shell { get; set; }
 
-    /// <summary>Fired when the user picks UI language from the combo (main window persists and refreshes).</summary>
     public event Action<UiLanguage>? LanguagePreferenceChanged;
 
     private bool _suppressLanguageCombo;
@@ -51,11 +51,12 @@ public partial class GameListView : System.Windows.Controls.UserControl
 
     private void AdjustGameTitleColumnWidth()
     {
-        if (GamesList.View is not GridView gv || gv.Columns.Count < 5 || GamesList.ActualWidth <= 0)
+        if (GamesList.View is not GridView gv || gv.Columns.Count < 6 || GamesList.ActualWidth <= 0)
             return;
 
         const double chrome = 22;
-        double other = gv.Columns[1].Width + gv.Columns[2].Width + gv.Columns[3].Width + gv.Columns[4].Width;
+        double other = gv.Columns[1].Width + gv.Columns[2].Width + gv.Columns[3].Width + gv.Columns[4].Width +
+                       gv.Columns[5].Width;
         double available = GamesList.ActualWidth - other - SystemParameters.VerticalScrollBarWidth - chrome;
         if (available < 168)
             available = 168;
@@ -82,10 +83,8 @@ public partial class GameListView : System.Windows.Controls.UserControl
         ListCountText.Text = Ui.Format("List.Stats", shown, total);
     }
 
-    /// <summary>ListView AddHandler(GridViewColumnHeader.ClickEvent, …) throws; header hook via tunneling + visual walk.</summary>
     private void GamesList_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        // Thumb обрабатывает resize колонок; иначе сортировка ставит Handled → перетаскивание не начинается.
         for (DependencyObject? d = e.OriginalSource as DependencyObject;
              d != null;
              d = VisualTreeHelper.GetParent(d))
@@ -145,13 +144,14 @@ public partial class GameListView : System.Windows.Controls.UserControl
         ClearSearchButton.ToolTip = Ui.T("Btn.ClearSearch");
         if (GamesList.View is GridView gv)
         {
-            if (gv.Columns.Count >= 5)
+            if (gv.Columns.Count >= 6)
             {
                 gv.Columns[0].Header = Ui.T("Col.Game");
-                gv.Columns[1].Header = Ui.T("Col.Source");
-                gv.Columns[2].Header = Ui.T("Col.Arch");
-                gv.Columns[3].Header = Ui.T("Col.Meta");
-                gv.Columns[4].Header = Ui.T("Col.Mod");
+                gv.Columns[1].Header = Ui.T("Col.Runtime");
+                gv.Columns[2].Header = Ui.T("Col.Source");
+                gv.Columns[3].Header = Ui.T("Col.Arch");
+                gv.Columns[4].Header = Ui.T("Col.Meta");
+                gv.Columns[5].Header = Ui.T("Col.Mod");
             }
         }
 
@@ -159,7 +159,6 @@ public partial class GameListView : System.Windows.Controls.UserControl
         _ = Dispatcher.InvokeAsync(AdjustGameTitleColumnWidth);
     }
 
-    /// <returns>True if header was a normal data column and sort was applied.</returns>
     private bool ApplySortForHeader(GridViewColumnHeader header)
     {
         if (header.Role != GridViewColumnHeaderRole.Normal)
@@ -260,7 +259,6 @@ public partial class GameListView : System.Windows.Controls.UserControl
             Shell?.OpenGame(g);
     }
 
-    /// <summary>Same as the Scan button: default locations, replaces the list.</summary>
     public async Task RunDefaultScanAsync()
     {
         if (Shell == null)

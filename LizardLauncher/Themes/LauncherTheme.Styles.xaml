@@ -33,7 +33,6 @@
         <Setter Property="SnapsToDevicePixels" Value="True" />
     </Style>
 
-    <!-- Nested strip inside a card (toolbar, filters) -->
     <Style x:Key="Ui.InnerChrome" TargetType="Border">
         <Setter Property="Background" Value="{DynamicResource Brush.InnerChrome}" />
         <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
@@ -137,7 +136,6 @@
         </Setter>
     </Style>
 
-    <!-- After Secondary: StaticResource resolves in declaration order -->
     <Style x:Key="Ui.Button.Icon" TargetType="Button" BasedOn="{StaticResource Ui.Button.Secondary}">
         <Setter Property="Padding" Value="12,8" />
         <Setter Property="MinWidth" Value="38" />
@@ -216,7 +214,6 @@
         <Setter Property="SelectionBrush" Value="{DynamicResource Brush.Accent}" />
     </Style>
 
-    <!-- Custom template so selected text uses Foreground on dark Background (system template often wins with wrong colors). -->
     <Style x:Key="Ui.Combo" TargetType="ComboBox">
         <Setter Property="ItemContainerStyle" Value="{StaticResource Ui.ComboBoxItem}" />
         <Setter Property="Background" Value="{DynamicResource Brush.FieldBackground}" />
@@ -233,7 +230,6 @@
             <Setter.Value>
                 <ControlTemplate TargetType="ComboBox">
                     <Grid SnapsToDevicePixels="True">
-                        <!-- Behind visuals; catches clicks -->
                         <ToggleButton x:Name="DropdownToggle"
                                       Focusable="False"
                                       Background="Transparent"
@@ -268,7 +264,6 @@
                                                   Content="{TemplateBinding SelectionBoxItem}"
                                                   RecognizesAccessKey="True"
                                                   TextElement.Foreground="{TemplateBinding Foreground}" />
-                                <!-- Chevron (foreground color, not OS chrome) -->
                                 <Path Grid.Column="1"
                                       Margin="0,0,10,0"
                                       VerticalAlignment="Center"
@@ -335,7 +330,6 @@
         <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
 
-    <!-- Собственный шаблон строки: стандартный ListBoxItem тянет HighlightText (=чёрный на части тем Windows). -->
     <Style x:Key="Ui.ListBoxItem" TargetType="ListBoxItem">
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="Padding" Value="8,10" />
@@ -388,7 +382,6 @@
         <Setter Property="SnapsToDevicePixels" Value="True" />
     </Style>
 
-    <!-- Классика WPF для GridView: без своих Template — изменение размера колонок и сетка не ломаются -->
     <Style x:Key="Ui.ListView" TargetType="ListView">
         <Setter Property="Background" Value="{DynamicResource Brush.InnerChrome}" />
         <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
@@ -448,7 +441,6 @@
         <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
     </Style>
 
-    <!-- Vertical strip: accent bar when selected -->
     <Style x:Key="Ui.TabItem.Sidebar" TargetType="TabItem">
         <Setter Property="Foreground" Value="{DynamicResource Brush.Muted}" />
         <Setter Property="Background" Value="Transparent" />
@@ -499,7 +491,6 @@
         </Setter>
     </Style>
 
-    <!-- Top tabs: underline when selected -->
     <Style x:Key="Ui.TabItem.TopLine" TargetType="TabItem">
         <Setter Property="Foreground" Value="{DynamicResource Brush.Muted}" />
         <Setter Property="Background" Value="Transparent" />
@@ -535,7 +526,6 @@
         </Setter>
     </Style>
 
-    <!-- Prominent launch next to game title -->
     <Style x:Key="Ui.Button.LaunchHero" TargetType="Button" BasedOn="{StaticResource Ui.Button.Primary}">
         <Setter Property="Padding" Value="28,16" />
         <Setter Property="MinHeight" Value="54" />

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using LizardLauncher.Localization;
 using LizardLauncher.Models;
 
 namespace LizardLauncher.Services;
@@ -94,50 +95,111 @@ public sealed class GameDiscoveryService
         }
     }
 
-    private static List<string> EnumerateGameRoots(string root, CancellationToken cancellationToken)
+    private static IEnumerable<string> EnumeratePotentialGameRoots(string root, CancellationToken cancellationToken)
     {
-        var results = new List<string>();
-        if (!Directory.Exists(root))
-            return results;
-
-        if (File.Exists(Path.Combine(root, "GameAssembly.dll")))
-        {
-            results.Add(root);
-            return results;
-        }
-
+        var list = new List<string> { root };
         try
         {
             foreach (var sub in Directory.EnumerateDirectories(root))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (File.Exists(Path.Combine(sub, "GameAssembly.dll")))
-                    results.Add(sub);
-            }
-        }
-        catch { }
-
-        try
-        {
-            foreach (var sub in Directory.EnumerateDirectories(root))
-            {
-                cancellationToken.ThrowIfCancellationRequested();
+                list.Add(sub);
                 foreach (var deep in Directory.EnumerateDirectories(sub))
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    if (File.Exists(Path.Combine(deep, "GameAssembly.dll")))
-                        results.Add(deep);
+                    list.Add(deep);
                 }
             }
         }
         catch { }
 
-        return results
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        foreach (var p in list)
+            yield return p;
+    }
+
+    private static List<string> EnumerateGameRoots(string root, CancellationToken cancellationToken)
+    {
+        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var dir in EnumeratePotentialGameRoots(root, cancellationToken))
+        {
+            if (File.Exists(Path.Combine(dir, "GameAssembly.dll")))
+                set.Add(dir);
+        }
+
+        foreach (var dir in EnumeratePotentialGameRoots(root, cancellationToken))
+        {
+            if (File.Exists(Path.Combine(dir, "GameAssembly.dll")))
+                continue;
+            if (HasUnityMonoManaged(dir))
+                set.Add(dir);
+        }
+
+        return set.ToList();
+    }
+
+    private static bool HasUnityMonoManaged(string gameRoot)
+    {
+        try
+        {
+            foreach (var dataDir in Directory.EnumerateDirectories(gameRoot, "*_Data", SearchOption.TopDirectoryOnly))
+            {
+                if (File.Exists(Path.Combine(dataDir, "Managed", "Assembly-CSharp.dll")))
+                    return true;
+            }
+        }
+        catch { }
+
+        return false;
     }
 
     private static GameCandidate? TryBuildCandidate(string gameRoot, GameSourceKind sourceKind)
+    {
+        if (File.Exists(Path.Combine(gameRoot, "GameAssembly.dll")))
+            return TryBuildIl2CppCandidate(gameRoot, sourceKind);
+
+        if (HasUnityMonoManaged(gameRoot))
+            return TryBuildMonoCandidate(gameRoot, sourceKind);
+
+        return null;
+    }
+
+    private static bool TryPickUnityProcessMachine(string gameRoot, string exePath, string? preferredNativeDll,
+        out ushort machine)
+    {
+        machine = 0;
+        if (!string.IsNullOrEmpty(preferredNativeDll) && File.Exists(preferredNativeDll))
+        {
+            var pm = PeImage.ReadMachine(preferredNativeDll);
+            if (pm is ushort p && (p == PeImage.MachineAmd64 || p == PeImage.MachineI386))
+            {
+                machine = p;
+                return true;
+            }
+        }
+
+        var unityPlayer = Path.Combine(gameRoot, "UnityPlayer.dll");
+        if (File.Exists(unityPlayer))
+        {
+            var um = PeImage.ReadMachine(unityPlayer);
+            if (um is ushort u && (u == PeImage.MachineAmd64 || u == PeImage.MachineI386))
+            {
+                machine = u;
+                return true;
+            }
+        }
+
+        var em = PeImage.ReadMachine(exePath);
+        if (em is ushort e && (e == PeImage.MachineAmd64 || e == PeImage.MachineI386))
+        {
+            machine = e;
+            return true;
+        }
+
+        return false;
+    }
+
+    private static GameCandidate? TryBuildIl2CppCandidate(string gameRoot, GameSourceKind sourceKind)
     {
         var ga = Path.Combine(gameRoot, "GameAssembly.dll");
         if (!File.Exists(ga))
@@ -151,14 +213,10 @@ public sealed class GameDiscoveryService
         if (exePath == null || !File.Exists(exePath))
             return null;
 
-        var machine = PeImage.ReadMachine(exePath);
-        if (machine is not ushort m)
+        if (!TryPickUnityProcessMachine(gameRoot, exePath, ga, out var m))
             return null;
 
         var is64 = m == PeImage.MachineAmd64;
-        var is32 = m == PeImage.MachineI386;
-        if (!is64 && !is32)
-            return null;
 
         var metaVer = Il2CppMetadataReader.TryReadVersion(metadataPath);
         var compat = Il2CppMetadataReader.SummarizeCompatibility(metaVer);
@@ -177,9 +235,43 @@ public sealed class GameDiscoveryService
             Is64Bit = is64,
             MetadataVersion = metaVer,
             CompatibilitySummary = compat,
-            IsIl2Cpp = true,
+            ScriptingKind = GameScriptingKind.Il2Cpp,
             MetadataPath = metadataPath,
-            LizardFilesPresent = lizardPresent
+            LizardFilesPresent = lizardPresent,
+        };
+    }
+
+    private static GameCandidate? TryBuildMonoCandidate(string gameRoot, GameSourceKind sourceKind)
+    {
+        if (!HasUnityMonoManaged(gameRoot))
+            return null;
+
+        var exePath = PickMainExe(gameRoot);
+        if (exePath == null || !File.Exists(exePath))
+            return null;
+
+        if (!TryPickUnityProcessMachine(gameRoot, exePath, preferredNativeDll: null, out var m))
+            return null;
+
+        var is64 = m == PeImage.MachineAmd64;
+
+        var title = Path.GetFileNameWithoutExtension(exePath);
+        var lizardDll = Path.Combine(gameRoot, "Lizard.dll");
+        var lizardPresent = File.Exists(lizardDll);
+
+        return new GameCandidate
+        {
+            SourceKind = sourceKind,
+            Title = title,
+            GameRoot = gameRoot,
+            ExePath = exePath,
+            Architecture = PeImage.MachineToArchName(m),
+            Is64Bit = is64,
+            MetadataVersion = null,
+            CompatibilitySummary = Ui.T("Meta.MonoScripting"),
+            ScriptingKind = GameScriptingKind.Mono,
+            MetadataPath = null,
+            LizardFilesPresent = lizardPresent,
         };
     }
 

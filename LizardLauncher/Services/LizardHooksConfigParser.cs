@@ -6,7 +6,6 @@ using System.Text.RegularExpressions;
 
 namespace LizardLauncher.Services;
 
-/// <summary>Соответствует <c>hook_config.cpp</c>: блоки <c>Namespace.Class$$method(params) { … }</c>.</summary>
 public enum LizardHookSignatureKind
 {
     BoolMethod,
@@ -20,7 +19,6 @@ public sealed class LizardHookConfigEntry : INotifyPropertyChanged
 {
     public string FullName { get; set; } = "";
 
-    /// <summary>Строка внутри первой пары скобок (как в файле).</summary>
     public string ParamsInsideParens { get; set; } = "";
 
     public LizardHookSignatureKind Signature { get; set; } = LizardHookSignatureKind.BoolThisMethod;
@@ -40,7 +38,6 @@ public sealed class LizardHookConfigEntry : INotifyPropertyChanged
     public bool EnabledOnStart { get; set; } = true;
     public int ParamCount { get; set; }
 
-    /// <summary>Символ после <c>return</c> (в рантайме учитывается только <c>true</c>/<c>false</c> без учёта регистра).</summary>
     public string ReturnLiteral { get; set; } = "false";
 
     public string LogLine { get; set; } = "";
@@ -79,11 +76,9 @@ public static class LizardHooksConfigParser
             bytes = bytes.Slice(3);
     }
 
-    /// <summary>Убирает UTF-16 BOM символ после <see cref="Encoding.UTF8"/> / File.ReadAllText.</summary>
     public static string StripLeadingUtf8Bom(string utf8Content) =>
         !string.IsNullOrEmpty(utf8Content) && utf8Content[0] == '\uFEFF' ? utf8Content[1..] : utf8Content;
 
-    /// <summary>При записи конфига: только <c>true</c> интерпретируется как успех заглушки, остальное — <c>false</c>.</summary>
     public static string NormalizeHookReturnLiteral(string? token)
     {
         var t = (token ?? "").Trim();
@@ -209,7 +204,6 @@ public static class LizardHooksConfigParser
         return o.ToString();
     }
 
-    /// <returns>Пустой список если не найдено ни одного блока с <c>$$</c>.</returns>
     public static List<LizardHookConfigEntry> Parse(string utf8Content)
     {
         var content = StripLineComments(utf8Content);

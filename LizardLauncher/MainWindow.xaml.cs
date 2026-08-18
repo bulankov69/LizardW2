@@ -17,7 +17,6 @@ public partial class MainWindow : Window, ILauncherShell
     private readonly LizardInstallService _install = new();
     private readonly GameListView _listView;
     private readonly GameDetailView _detailView;
-    /// <summary>Footer line after scan (<see cref="SetScanStatusLine"/>) vs payload status.</summary>
     private bool _statusLineShowsScan;
     private int _lastScanCount;
 
@@ -76,7 +75,39 @@ public partial class MainWindow : Window, ILauncherShell
         _listView.ApplyUiStrings();
         RefreshPayloadStatus();
 
+        if (!DisclaimerStorage.IsDismissed())
+        {
+            var disclaimer = new DisclaimerWindow { Owner = this };
+            disclaimer.ShowDialog();
+        }
+
         await _listView.RunDefaultScanAsync();
+
+        await CheckForUpdatesAsync();
+    }
+
+    private async Task CheckForUpdatesAsync()
+    {
+        try
+        {
+            var latest = await GitHubReleaseChecker.TryGetLatestReleaseAsync().ConfigureAwait(true);
+            if (latest == null)
+                return;
+
+            if (!LooseVersionParser.TryParse(LauncherVersion.Display, out var local))
+                return;
+
+            if (latest.ParsedVersion <= local)
+                return;
+
+            var url = latest.ZipBrowserUrl ?? latest.HtmlUrl;
+            var dlg = new UpdateAvailableWindow(latest.TagDisplay, LauncherVersion.Display) { Owner = this };
+            if (dlg.ShowDialog() != true)
+                return;
+
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        catch { }
     }
 
     private void OnListLanguagePreferenceChanged(UiLanguage lang)
@@ -125,6 +156,9 @@ public partial class MainWindow : Window, ILauncherShell
         linkRepo.ToolTip = Ui.T("Github.RepoTooltip");
         linkRepo.RequestNavigate += Github_RequestNavigate;
         GithubFooter.Inlines.Add(linkRepo);
+        GithubFooter.Inlines.Add(new Run("  ·  ") { Foreground = muted });
+        GithubFooter.Inlines.Add(new Run(Ui.Format("Github.LauncherVersion", LauncherVersion.Display))
+            { Foreground = accent, FontWeight = FontWeights.SemiBold });
     }
 
     private static void Github_RequestNavigate(object sender, RequestNavigateEventArgs e)
@@ -179,9 +213,11 @@ public partial class MainWindow : Window, ILauncherShell
             Architecture = g.Architecture,
             Is64Bit = g.Is64Bit,
             MetadataVersion = g.MetadataVersion,
-            CompatibilitySummary = Il2CppMetadataReader.SummarizeCompatibility(g.MetadataVersion),
-            IsIl2Cpp = g.IsIl2Cpp,
+            CompatibilitySummary = g.ScriptingKind == GameScriptingKind.Mono
+                ? Ui.T("Meta.MonoScripting")
+                : Il2CppMetadataReader.SummarizeCompatibility(g.MetadataVersion),
+            ScriptingKind = g.ScriptingKind,
             MetadataPath = g.MetadataPath,
-            LizardFilesPresent = g.LizardFilesPresent
+            LizardFilesPresent = g.LizardFilesPresent,
         };
 }

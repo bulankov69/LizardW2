@@ -29,7 +29,6 @@ internal static class LauncherSavedFolders
         }
     }
 
-    /// <summary>Remember a folder chosen in the picker (deduped by full path).</summary>
     public static void RememberFolder(string chosenPath)
     {
         try
@@ -49,10 +48,7 @@ internal static class LauncherSavedFolders
             set.Add(normalized);
             Persist(set.ToList());
         }
-        catch
-        {
-            // ignore persistence errors
-        }
+        catch { }
     }
 
     public static async Task MergeFolderIntoGamesAsync(
@@ -73,7 +69,6 @@ internal static class LauncherSavedFolders
         }
     }
 
-    /// <summary>After base scan clears the list; re-scan every saved folder and merge entries.</summary>
     public static async Task MergeSavedFoldersIntoGamesAsync(ObservableCollection<Models.GameCandidate> games)
     {
         foreach (var p in LoadPaths())

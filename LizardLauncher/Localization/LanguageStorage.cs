@@ -8,7 +8,6 @@ internal static class LanguageStorage
             "LizardW2Hack",
             "launcher.lang");
 
-    /// <summary>Legacy filename from older builds; still read if launcher.lang is absent.</summary>
     private static string LegacyInstallerLangPath =>
         Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),

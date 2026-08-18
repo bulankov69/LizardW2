@@ -13,7 +13,11 @@ public sealed class GameCandidate
     public bool Is64Bit { get; init; }
     public int? MetadataVersion { get; init; }
     public string CompatibilitySummary { get; init; } = "";
-    public bool IsIl2Cpp { get; init; }
+
+    public GameScriptingKind ScriptingKind { get; init; } = GameScriptingKind.Il2Cpp;
+
+    public bool IsIl2Cpp => ScriptingKind == GameScriptingKind.Il2Cpp;
+
     public string? MetadataPath { get; init; }
     public bool LizardFilesPresent { get; init; }
 
@@ -22,4 +26,7 @@ public sealed class GameCandidate
     public string SourceDisplay => Ui.SourceKindLabel(SourceKind);
 
     public string LizardInstalledDisplay => Ui.T(LizardFilesPresent ? "InstalledYes" : "InstalledNo");
+
+    public string RuntimeDisplay =>
+        ScriptingKind == GameScriptingKind.Il2Cpp ? Ui.T("Runtime.Il2Cpp") : Ui.T("Runtime.Mono");
 }
