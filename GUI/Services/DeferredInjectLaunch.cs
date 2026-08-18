@@ -13,8 +13,11 @@ namespace LizardLauncher.Services;
 /// </summary>
 internal static class DeferredInjectLaunch
 {
-    private const int ReplacementProbeMs = 10_000;
+    private const int ReplacementProbeMs = 45_000;
     private const int ReplacementProbeStepMs = 250;
+    private const int ReplacementInjectRetryMs = 12_000;
+    private const int ReplacementInjectRetryStepMs = 300;
+    private const int ReplacementInjectWarmupMs = 1_500;
 
     public static bool ShouldUseDeferredInject(GameCandidate game)
     {
@@ -124,11 +127,11 @@ internal static class DeferredInjectLaunch
             $"Resolving replacement for starter pid={starterProcess.Id}, exitCode={TryReadExitCode(starterProcess)}.");
         if (TryFindReplacementProcessId(game, starterProcess.Id, out var replacementPid))
         {
-            LauncherDiagnosticsLog.Write("DeferredInject", $"Replacement process found: pid={replacementPid}. Injecting.");
-            var ok = TryInjectDll(replacementPid, game, out var injectError);
-            if (ok)
+            LauncherDiagnosticsLog.Write("DeferredInject", $"Replacement process found: pid={replacementPid}. Injecting with retries.");
+            var ok = TryInjectReplacementWithRetry(game, starterProcess.Id, replacementPid, out var finalPid, out var injectError);
+            if (ok && finalPid > 0)
             {
-                LauncherDiagnosticsLog.Write("DeferredInject", $"Replacement inject success pid={replacementPid}.");
+                LauncherDiagnosticsLog.Write("DeferredInject", $"Replacement inject success pid={finalPid}.");
                 return true;
             }
 
@@ -136,14 +139,14 @@ internal static class DeferredInjectLaunch
                 ? Ui.Format("Msg.DeferredInjectGameExitedEarlyDetail",
                     starterProcess.Id.ToString(CultureInfo.InvariantCulture),
                     TryReadExitCode(starterProcess),
-                    $"yes (pid {replacementPid.ToString(CultureInfo.InvariantCulture)})")
+                    $"yes (pid {(finalPid > 0 ? finalPid : replacementPid).ToString(CultureInfo.InvariantCulture)})")
                 : $"{injectError} {Ui.Format("Msg.DeferredInjectGameExitedEarlyDetail",
                     starterProcess.Id.ToString(CultureInfo.InvariantCulture),
                     TryReadExitCode(starterProcess),
-                    $"yes (pid {replacementPid.ToString(CultureInfo.InvariantCulture)})")}";
+                    $"yes (pid {(finalPid > 0 ? finalPid : replacementPid).ToString(CultureInfo.InvariantCulture)})")}";
             LauncherDiagnosticsLog.Write(
                 "DeferredInject",
-                $"Replacement inject failed pid={replacementPid}. reason='{injectError ?? "(none)"}'.");
+                $"Replacement inject failed lastPid={(finalPid > 0 ? finalPid : replacementPid)}. reason='{injectError ?? "(none)"}'.");
             return false;
         }
 
@@ -156,6 +159,46 @@ internal static class DeferredInjectLaunch
         return false;
     }
 
+    private static bool TryInjectReplacementWithRetry(GameCandidate game, int starterPid, int firstPid, out int finalPid, out string? errorMessage)
+    {
+        finalPid = firstPid;
+        var timeoutAt = Environment.TickCount64 + ReplacementInjectRetryMs;
+        var currentPid = firstPid;
+        string? lastError = null;
+
+        while (Environment.TickCount64 < timeoutAt)
+        {
+            LauncherDiagnosticsLog.Write(
+                "DeferredInject",
+                $"Waiting {ReplacementInjectWarmupMs}ms before inject attempt pid={currentPid}.");
+            Thread.Sleep(ReplacementInjectWarmupMs);
+
+            finalPid = currentPid;
+            if (TryInjectDll(currentPid, game, out errorMessage))
+                return true;
+
+            lastError = errorMessage;
+            LauncherDiagnosticsLog.Write(
+                "DeferredInject",
+                $"Replacement inject attempt failed pid={currentPid}. reason='{errorMessage ?? "(none)"}'. Searching next candidate.");
+
+            if (!TryFindReplacementProcessId(game, starterPid, out var nextPid))
+                break;
+
+            if (nextPid == currentPid)
+            {
+                Thread.Sleep(ReplacementInjectRetryStepMs);
+                continue;
+            }
+
+            currentPid = nextPid;
+            Thread.Sleep(ReplacementInjectRetryStepMs);
+        }
+
+        errorMessage = lastError;
+        return false;
+    }
+
     private static bool TryFindReplacementProcessId(GameCandidate game, int starterPid, out int replacementPid)
     {
         replacementPid = 0;
@@ -164,28 +207,53 @@ internal static class DeferredInjectLaunch
             return false;
 
         var expectedExePath = Path.GetFullPath(game.ExePath);
+        var expectedDir = Path.GetDirectoryName(expectedExePath) ?? "";
         var timeoutAt = Environment.TickCount64 + ReplacementProbeMs;
 
         while (Environment.TickCount64 < timeoutAt)
         {
             var candidates = Process.GetProcessesByName(exeName);
+            var fallbackPid = 0;
             foreach (var candidate in candidates)
             {
                 using (candidate)
                 {
                     if (candidate.Id == starterPid)
                         continue;
+                    if (candidate.HasExited)
+                        continue;
                     if (!TryGetMainModulePath(candidate, out var candidatePath))
+                    {
+                        // Fallback if process name matches but module path is currently inaccessible.
+                        fallbackPid = candidate.Id;
                         continue;
-                    if (!string.Equals(Path.GetFullPath(candidatePath), expectedExePath, StringComparison.OrdinalIgnoreCase))
-                        continue;
+                    }
 
-                    replacementPid = candidate.Id;
-                    LauncherDiagnosticsLog.Write(
-                        "DeferredInject",
-                        $"Replacement candidate matched: pid={replacementPid}, path='{candidatePath}'.");
-                    return true;
+                    var normalizedCandidatePath = Path.GetFullPath(candidatePath);
+                    if (string.Equals(normalizedCandidatePath, expectedExePath, StringComparison.OrdinalIgnoreCase))
+                    {
+                        replacementPid = candidate.Id;
+                        LauncherDiagnosticsLog.Write(
+                            "DeferredInject",
+                            $"Replacement candidate matched exact path: pid={replacementPid}, path='{candidatePath}'.");
+                        return true;
+                    }
+
+                    var candidateDir = Path.GetDirectoryName(normalizedCandidatePath) ?? "";
+                    if (string.Equals(candidateDir, expectedDir, StringComparison.OrdinalIgnoreCase))
+                    {
+                        fallbackPid = candidate.Id;
+                    }
                 }
+            }
+
+            if (fallbackPid > 0)
+            {
+                replacementPid = fallbackPid;
+                LauncherDiagnosticsLog.Write(
+                    "DeferredInject",
+                    $"Replacement fallback candidate matched by exe name/directory: pid={replacementPid}, expectedPath='{expectedExePath}'.");
+                return true;
             }
 
             Thread.Sleep(ReplacementProbeStepMs);
