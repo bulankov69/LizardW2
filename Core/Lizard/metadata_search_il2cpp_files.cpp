@@ -28,10 +28,13 @@ bool MetadataSearchIl2CppFromPaths(
     };
 
     size_t qs = needleRaw.find_first_not_of(" \t\r\n");
-    if (qs == std::string::npos)
-        return fail("Search query is empty.");
-    size_t qe = needleRaw.find_last_not_of(" \t\r\n");
-    const std::string q = needleRaw.substr(qs, qe - qs + 1);
+    std::string q;
+    if (qs == std::string::npos) {
+        q.clear(); // browse: first maxResults methods in metadata order
+    } else {
+        size_t qe = needleRaw.find_last_not_of(" \t\r\n");
+        q = needleRaw.substr(qs, qe - qs + 1);
+    }
 
     if (maxResults <= 0)
         return fail("maxResults must be positive.");

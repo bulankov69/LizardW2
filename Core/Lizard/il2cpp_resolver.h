@@ -2501,10 +2501,12 @@ inline bool Utf8SubstringMatchFoldAscii(const std::string& hay, const std::strin
 }
 
 // Match needle against qualified method line (Ns.Type::Method), Il2CppDumper script style Type$$Method, class/method substrings.
+// Empty needle (after trim / $$→::) means "browse": match every method (caller caps maxResults).
 inline bool MetadataExplorerNeedleMatches(const std::string& fullType, const char* methodName, const char* needleRaw) {
-    if (!needleRaw || !needleRaw[0] || !methodName) return false;
+    if (!methodName || !methodName[0]) return false;
+    if (!needleRaw) return false;
     std::string needle = NormalizeExplorerNeedle(std::string(needleRaw));
-    if (needle.empty()) return false;
+    if (needle.empty()) return true;
 
     std::string qualified = fullType + "::" + methodName;
     std::string fullDots = fullType;
@@ -2617,7 +2619,7 @@ inline bool SearchMetadataMethodsForExplorer(
     std::vector<ExplorerMethodHit>& out
 ) {
     out.clear();
-    if (!needle || !needle[0] || maxResults <= 0) return false;
+    if (!needle || maxResults <= 0) return false;
     if (metadata.size() < 0x80) return false;
     const Il2CppGlobalMetadataHeader* header = (const Il2CppGlobalMetadataHeader*)metadata.data();
     if (header->sanity != 0xFAB11BAF) return false;
@@ -2636,51 +2638,23 @@ inline bool SearchMetadataMethodsForExplorer(
     ResolveMetadataIl2CppTypesTable(metadata, *header, version, typeTable, numIl2cppTypes);
 
     std::string needleNorm = NormalizeExplorerNeedle(std::string(needle));
-    if (needleNorm.empty()) return false;
+    const bool browseAll = needleNorm.empty();
 
-    std::vector<ExplorerSearchCand> cand;
-    cand.reserve((size_t)methodCount);
-
-    for (int32_t mi = 0; mi < methodCount; ++mi) {
+    auto appendHitForMethodIndex = [&](int32_t mi) -> bool {
         const uint8_t* m = GetMethodDefAt(metadata, *header, version, mi);
-        if (!m) continue;
+        if (!m) return false;
         const char* mn = MetadataString(metadata, *header, (int32_t)MethodDefNameIndex(m, version));
-        if (!mn || !mn[0]) continue;
+        if (!mn || !mn[0]) return false;
         int32_t decl = MethodDefDeclaringType(m, version);
-        if (decl < 0 || decl >= typeCount) continue;
+        if (decl < 0 || decl >= typeCount) return false;
         const uint8_t* t = GetTypeDefAt(metadata, *header, version, decl);
-        if (!t) continue;
-        std::string full = QualifiedTypeDefinitionName(metadata, *header, version, decl, typeCount);
-        if (full.empty() || full == "?") continue;
-        if (!MetadataExplorerNeedleMatches(full, mn, needle)) continue;
-        std::string qualified = full + "::" + mn;
-        int rank = MetadataExplorerMatchRank(qualified, full, mn, needleNorm);
-        cand.push_back({ rank, mi, (uint32_t)qualified.size() });
-    }
-
-    std::sort(cand.begin(), cand.end(), [](const ExplorerSearchCand& a, const ExplorerSearchCand& b) {
-        if (a.rank != b.rank) return a.rank > b.rank;
-        if (a.qualLen != b.qualLen) return a.qualLen < b.qualLen;
-        return a.mi < b.mi;
-    });
-
-    const int take = (maxResults < (int)cand.size()) ? maxResults : (int)cand.size();
-    for (int ci = 0; ci < take; ++ci) {
-        int32_t mi = cand[(size_t)ci].mi;
-        const uint8_t* m = GetMethodDefAt(metadata, *header, version, mi);
-        if (!m) continue;
-        const char* mn = MetadataString(metadata, *header, (int32_t)MethodDefNameIndex(m, version));
-        if (!mn || !mn[0]) continue;
-        int32_t decl = MethodDefDeclaringType(m, version);
-        if (decl < 0 || decl >= typeCount) continue;
-        const uint8_t* t = GetTypeDefAt(metadata, *header, version, decl);
-        if (!t) continue;
+        if (!t) return false;
         const char* cn = MetadataString(metadata, *header, (int32_t)TypeDefNameIndex(t, version));
         const char* ns = MetadataString(metadata, *header, (int32_t)TypeDefNamespaceIndex(t, version));
         if (!cn) cn = "";
         if (!ns) ns = "";
         std::string full = QualifiedTypeDefinitionName(metadata, *header, version, decl, typeCount);
-        if (full.empty() || full == "?") continue;
+        if (full.empty() || full == "?") return false;
 
         std::string params = BuildHookStyleParamListFromMethodDef(metadata, *header, version, m);
 
@@ -2703,7 +2677,6 @@ inline bool SearchMetadataMethodsForExplorer(
             }
             if (rva == 0) {
 #ifndef LIZARD_METADATA_BRIDGE_BUILD
-                // In-process Il2CPP API (requires GameAssembly loaded in this process). Unsafe for offline tools / launcher bridge.
                 int paramCount = (int)MethodDefParamCount(m, version);
                 rva = ResolveMethodOffsetFromRuntimeApi(
                     GetModuleHandleA("GameAssembly.dll"),
@@ -2739,6 +2712,45 @@ inline bool SearchMetadataMethodsForExplorer(
         }
 
         out.push_back(std::move(hit));
+        return true;
+    };
+
+    if (browseAll) {
+        for (int32_t mi = 0; mi < methodCount && (int)out.size() < maxResults; ++mi)
+            appendHitForMethodIndex(mi);
+        return true;
+    }
+
+    std::vector<ExplorerSearchCand> cand;
+    cand.reserve((size_t)methodCount);
+
+    for (int32_t mi = 0; mi < methodCount; ++mi) {
+        const uint8_t* m = GetMethodDefAt(metadata, *header, version, mi);
+        if (!m) continue;
+        const char* mn = MetadataString(metadata, *header, (int32_t)MethodDefNameIndex(m, version));
+        if (!mn || !mn[0]) continue;
+        int32_t decl = MethodDefDeclaringType(m, version);
+        if (decl < 0 || decl >= typeCount) continue;
+        const uint8_t* t = GetTypeDefAt(metadata, *header, version, decl);
+        if (!t) continue;
+        std::string full = QualifiedTypeDefinitionName(metadata, *header, version, decl, typeCount);
+        if (full.empty() || full == "?") continue;
+        if (!MetadataExplorerNeedleMatches(full, mn, needle)) continue;
+        std::string qualified = full + "::" + mn;
+        int rank = MetadataExplorerMatchRank(qualified, full, mn, needleNorm);
+        cand.push_back({ rank, mi, (uint32_t)qualified.size() });
+    }
+
+    std::sort(cand.begin(), cand.end(), [](const ExplorerSearchCand& a, const ExplorerSearchCand& b) {
+        if (a.rank != b.rank) return a.rank > b.rank;
+        if (a.qualLen != b.qualLen) return a.qualLen < b.qualLen;
+        return a.mi < b.mi;
+    });
+
+    const int take = (maxResults < (int)cand.size()) ? maxResults : (int)cand.size();
+    for (int ci = 0; ci < take; ++ci) {
+        int32_t mi = cand[(size_t)ci].mi;
+        appendHitForMethodIndex(mi);
     }
     return true;
 }

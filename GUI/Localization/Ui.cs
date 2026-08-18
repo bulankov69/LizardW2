@@ -112,15 +112,15 @@ public static class Ui
 
         ["Tab.Explorer"] = (
             "Explorer",
-            "Проводник"),
+            "Исследование"),
 
         ["Explorer.Hint"] = (
-            "Offline search in global-metadata.dat (Il2CPP — same idea as the in-game Explorer).",
-            "Оффлайн-поиск по global-metadata.dat (Il2CPP — как игровой проводник)."),
+            "The first methods from metadata load automatically (up to {0} rows). Set rows per page (1–100) and Apply, or press Search to pick up a valid value from the box. Use Previous / Next or Page + Go. Filter with the search box (Il2CPP offline, same idea as the in-game Explorer).",
+            "Первые методы из метаданных подгружаются сами (до {0} строк). Число строк на страницу (1–100): «Применить» или сразу «Найти» подхватит корректное значение из поля. «Назад» / «Вперёд» или «Страница» + «Перейти». Поле поиска сужает выбор (Il2CPP, оффлайн, как игровой проводник)."),
 
         ["Explorer.Hint.Mono"] = (
-            "Offline search across Managed/*.dll (Unity Mono). Hook names use Type$$Method like Il2CPP after adding from Explorer.",
-            "Оффлайн-поиск по сборкам в Managed (*.dll, Unity Mono). Имена хуков — Type$$Method, как у Il2CPP, после добавления из проводника."),
+            "The first methods load automatically (up to {0} rows). Set rows per page (1–100) and Apply, or press Search to pick up a valid value from the box. Use Previous / Next or Page + Go. Filter across Managed/*.dll (Unity Mono). Hook names use Type$$Method like Il2CPP after adding from Explorer.",
+            "Первые методы подгружаются сами (до {0} строк). Число строк на страницу (1–100): «Применить» или «Найти» подхватит корректное значение. «Назад» / «Вперёд» или «Страница» + «Перейти». Поиск по Managed (*.dll, Unity Mono). Имена хуков — Type$$Method, как у Il2CPP, после добавления из проводника."),
 
         ["Explorer.Search"] = (
             "Search",
@@ -131,8 +131,44 @@ public static class Ui
             "Не найден LizardMetadataBridge.dll рядом с Lizard.dll в папке комплекта той же разрядности, что и лаунчер (x64 или x86 — как у процесса приложения, не как у игры). Пересоберите через build.ps1 или скопируйте DLL."),
 
         ["Explorer.QueryEmpty"] = (
-            "Enter a method name fragment or namespace.",
-            "Введите фрагмент имени метода или пространства имён."),
+            "Leave the box empty to list the first methods again, or enter a filter.",
+            "Оставьте поле пустым, чтобы снова показать первые методы, или введите фильтр."),
+
+        ["Explorer.Status.Browse"] = (
+            "Loaded {0} method(s) in memory (cap {1}). Refine with the search box if needed.",
+            "В памяти загружено {0} метод(ов) (лимит {1}). При необходимости уточните поиском."),
+
+        ["Explorer.Pager.Line"] = (
+            "Page {0} of {1} — {2} per page.",
+            "Стр. {0} из {1} — по {2} на экране."),
+
+        ["Explorer.Btn.PrevPage"] = (
+            "Previous",
+            "Назад"),
+
+        ["Explorer.Btn.NextPage"] = (
+            "Next",
+            "Вперёд"),
+
+        ["Explorer.Label.Page"] = (
+            "Page",
+            "Страница"),
+
+        ["Explorer.Label.PerPage"] = (
+            "Rows per page",
+            "Строк на стр."),
+
+        ["Explorer.Btn.GoPage"] = (
+            "Go",
+            "Перейти"),
+
+        ["Explorer.Btn.ApplyPageSize"] = (
+            "Apply",
+            "Применить"),
+
+        ["Explorer.Status.BadPageSize"] = (
+            "Use a whole number from {0} to {1} for rows per page.",
+            "Укажите целое число строк на страницу от {0} до {1}."),
 
         ["Explorer.Status.Working"] = (
             "Searching…",
@@ -409,6 +445,22 @@ public static class Ui
         ["Github.LauncherVersion"] = (
             "Launcher {0}",
             "Лаунчер {0}"),
+
+        ["Btn.Info"] = (
+            "Info",
+            "Сведения"),
+
+        ["LauncherInfo.WindowTitle"] = (
+            "About this launcher",
+            "О лаунчере"),
+
+        ["LauncherInfo.Title"] = (
+            "Project and version",
+            "Проект и версия"),
+
+        ["LauncherInfo.Btn.Close"] = (
+            "Close",
+            "Закрыть"),
 
         ["Col.Runtime"] = (
             "Runtime",

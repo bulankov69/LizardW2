@@ -366,6 +366,8 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" MinHeight="160" />
                         </Grid.RowDefinitions>
                         <TextBlock x:Name="ExplorerBridgeMissingText"
@@ -400,13 +402,82 @@
                                     MinWidth="120"
                                     Padding="18,10" />
                         </Grid>
+                        <StackPanel x:Name="ExplorerBusyHost"
+                                    Grid.Row="3"
+                                    Margin="0,0,0,8"
+                                    Visibility="Collapsed">
+                            <ProgressBar x:Name="ExplorerBusyBar"
+                                         Height="4"
+                                         IsIndeterminate="True"
+                                         Foreground="{DynamicResource Brush.Accent}"
+                                         Background="{DynamicResource Brush.InnerChrome}" />
+                        </StackPanel>
                         <TextBlock x:Name="ExplorerStatusText"
-                                   Grid.Row="3"
+                                   Grid.Row="4"
                                    Style="{StaticResource Ui.Text.Caption}"
                                    TextWrapping="Wrap"
-                                   Margin="0,0,0,8" />
+                                   Margin="0,0,0,6" />
+                        <StackPanel x:Name="ExplorerPagerPanel"
+                                    Grid.Row="5"
+                                    Margin="0,0,0,8"
+                                    Visibility="Visible">
+                            <StackPanel x:Name="ExplorerPagerNavRow"
+                                        Orientation="Horizontal"
+                                        Margin="0,0,0,8"
+                                        Visibility="Collapsed">
+                                <Button x:Name="ExplorerPrevPageButton"
+                                        MinWidth="100"
+                                        Padding="12,6"
+                                        Click="ExplorerPrevPage_Click"
+                                        Style="{StaticResource Ui.Button.Secondary}" />
+                                <TextBlock x:Name="ExplorerPageInfoText"
+                                           VerticalAlignment="Center"
+                                           Margin="14,0"
+                                           Foreground="{DynamicResource Brush.Muted}"
+                                           FontSize="12" />
+                                <Button x:Name="ExplorerNextPageButton"
+                                        MinWidth="100"
+                                        Padding="12,6"
+                                        Click="ExplorerNextPage_Click"
+                                        Style="{StaticResource Ui.Button.Secondary}" />
+                            </StackPanel>
+                            <WrapPanel Orientation="Horizontal">
+                                <TextBlock x:Name="ExplorerPageJumpLabel"
+                                           VerticalAlignment="Center"
+                                           Margin="0,0,6,6" />
+                                <TextBox x:Name="ExplorerPageJumpBox"
+                                         Width="56"
+                                         MinHeight="32"
+                                         Margin="0,0,6,6"
+                                         VerticalContentAlignment="Center"
+                                         Style="{StaticResource Ui.Field}" />
+                                <Button x:Name="ExplorerPageGoButton"
+                                        MinWidth="64"
+                                        Margin="0,0,18,6"
+                                        Padding="10,6"
+                                        VerticalAlignment="Center"
+                                        Click="ExplorerPageGo_Click"
+                                        Style="{StaticResource Ui.Button.Secondary}" />
+                                <TextBlock x:Name="ExplorerPerPageLabel"
+                                           VerticalAlignment="Center"
+                                           Margin="0,0,6,6" />
+                                <TextBox x:Name="ExplorerPerPageBox"
+                                         Width="56"
+                                         MinHeight="32"
+                                         Margin="0,0,6,6"
+                                         VerticalContentAlignment="Center"
+                                         Style="{StaticResource Ui.Field}" />
+                                <Button x:Name="ExplorerPerPageApplyButton"
+                                        MinWidth="80"
+                                        Margin="0,0,0,6"
+                                        Padding="10,6"
+                                        VerticalAlignment="Center"
+                                        Click="ExplorerPerPageApply_Click"
+                                        Style="{StaticResource Ui.Button.Secondary}" />
+                            </WrapPanel>
+                        </StackPanel>
                         <ListView x:Name="ExplorerHitsList"
-                                  Grid.Row="4"
+                                  Grid.Row="6"
                                   BorderThickness="0"
                                   Background="Transparent"
                                   Style="{StaticResource Ui.ListView}">

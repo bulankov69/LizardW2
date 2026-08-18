@@ -198,34 +198,34 @@ static void DrawExplorerPanel(
     const std::vector<ExplorerMethodHit>& results,
     int selectedResult,
     const std::unordered_set<std::string>& configuredMethods,
-    const std::string& status
+    const std::string& status,
+    size_t bankTotal,
+    int pageIdx,
+    int pageSize
 ) {
     ClearConsoleScreen();
     LizardLogf(g_colorOk, "LizardW2Hack by PotJoke\n");
     PrintTabBar(MainTab::Explorer);
-    LizardLogf(g_colorInfo, "Explorer: Enter search, Up/Down select. '+' add to config, '-' delete from config.\n");
+    LizardLogf(g_colorInfo,
+        "Explorer: Up/Down select. '+' add / '-' remove. Enter = search; empty Enter = browse. [ / ] = prev/next page (5 rows).\n");
     LizardLogf(g_colorWarn, "Note: keys 1-3 switch tabs (avoid leading digits in query).\n");
     if (runtimeMode == GameRuntimeMode::Mono) {
-        LizardLogf(g_colorInfo, "Mono runtime detected: searching loaded assemblies/methods in runtime.\n\n");
+        LizardLogf(g_colorInfo, "Mono runtime: in-memory loaded assemblies/methods.\n\n");
     } else {
         LizardLogf(g_colorInfo, "If search says path empty, wait until GameAssembly is loaded (e.g. main menu) and try again.\n\n");
     }
     LizardLogf(g_colorOffset, "Query: %s\n", query.c_str());
     if (!status.empty()) LizardLogf(g_colorOk, "%s\n", status.c_str());
+    if (bankTotal > (size_t)pageSize && pageSize > 0) {
+        int totalPages = (int)((bankTotal + (size_t)pageSize - 1) / (size_t)pageSize);
+        LizardLogf(g_colorOffset, "Page %d / %d — %zu hit(s) in memory (this screen: up to %d).\n", pageIdx + 1, totalPages, bankTotal, pageSize);
+    }
 
-    short rows, cols;
-    GetConsoleSize(rows, cols);
-    int visible = ((int)rows - 14) / 2;
-    if (visible < 3) visible = 3;
     int selected = selectedResult;
     if (selected < 0) selected = 0;
     if (!results.empty() && selected >= (int)results.size()) selected = (int)results.size() - 1;
-    int rscroll = selected - (visible / 2);
-    if (rscroll < 0) rscroll = 0;
-    int maxScroll = (int)results.size() > visible ? (int)results.size() - visible : 0;
-    if (rscroll > maxScroll) rscroll = maxScroll;
 
-    LizardLogf(g_colorOffset, "--- %zu matches (offset %d) ---\n", results.size(), rscroll);
+    LizardLogf(g_colorOffset, "--- %zu row(s) on this page ---\n", results.size());
 
     const WORD colorRet = FOREGROUND_GREEN | FOREGROUND_INTENSITY;
     const WORD colorName = FOREGROUND_RED | FOREGROUND_GREEN | FOREGROUND_BLUE | FOREGROUND_INTENSITY;
@@ -234,7 +234,7 @@ static void DrawExplorerPanel(
     const WORD colorConfigured = FOREGROUND_GREEN | FOREGROUND_INTENSITY;
     const WORD colorMissing = FOREGROUND_RED | FOREGROUND_INTENSITY;
 
-    for (int i = rscroll; i < (int)results.size() && i < rscroll + visible; ++i) {
+    for (int i = 0; i < (int)results.size(); ++i) {
         const ExplorerMethodHit& h = results[(size_t)i];
         const bool isSelected = (i == selected);
         const bool isConfigured = configuredMethods.find(ExplorerQualifiedToHookFullName(h.qualifiedMethod)) != configuredMethods.end();
@@ -458,12 +458,45 @@ static DWORD WINAPI ThreadMain(LPVOID /*param*/) {
     std::string cheatsEditStatus;
     std::string explorerQuery;
     std::vector<ExplorerMethodHit> explorerResults;
+    std::vector<ExplorerMethodHit> explorerHitBank;
+    constexpr int kExplorerPageSize = 5;
+    constexpr int kExplorerBrowseBankCap = 200;
+    int explorerPage = 0;
     int explorerSelected = 0;
     std::string explorerStatus;
     std::unordered_set<std::string> configuredMethods;
     for (const HookDefinition& d : defs) configuredMethods.insert(d.full_name);
 
     size_t menuCount = (defs.size() < (size_t)kMaxHookSlots) ? defs.size() : (size_t)kMaxHookSlots;
+
+    auto explorerSyncPageWindow = [&]() {
+        explorerResults.clear();
+        const int start = explorerPage * kExplorerPageSize;
+        for (int i = 0; i < kExplorerPageSize && start + i < (int)explorerHitBank.size(); ++i)
+            explorerResults.push_back(explorerHitBank[(size_t)(start + i)]);
+        if (explorerSelected >= (int)explorerResults.size())
+            explorerSelected = explorerResults.empty() ? 0 : (int)explorerResults.size() - 1;
+        if (explorerSelected < 0) explorerSelected = 0;
+    };
+
+    auto explorerEnsureBrowseBank = [&]() {
+        if (!explorerHitBank.empty())
+            return;
+        std::string err;
+        if (RunMetadataMethodSearch("", kExplorerBrowseBankCap, explorerHitBank, &err)) {
+            explorerPage = 0;
+            explorerSyncPageWindow();
+            explorerSelected = 0;
+            explorerStatus = explorerHitBank.empty()
+                ? "Browse: no methods returned."
+                : "Browse: first methods loaded. [ / ] change page (5 per page). Empty Enter refreshes browse.";
+        } else {
+            explorerStatus = err.empty() ? "Browse failed." : err;
+            explorerHitBank.clear();
+            explorerResults.clear();
+            explorerSelected = 0;
+        }
+    };
 
     auto reloadConfigFromFile = [&]() -> bool {
         std::unordered_map<std::string, bool> runtimeEnabledByName;
@@ -519,7 +552,16 @@ static DWORD WINAPI ThreadMain(LPVOID /*param*/) {
             DrawLogsPanel(logScroll);
             break;
         case MainTab::Explorer:
-            DrawExplorerPanel(runtimeMode, explorerQuery, explorerResults, explorerSelected, configuredMethods, explorerStatus);
+            DrawExplorerPanel(
+                runtimeMode,
+                explorerQuery,
+                explorerResults,
+                explorerSelected,
+                configuredMethods,
+                explorerStatus,
+                explorerHitBank.size(),
+                explorerPage,
+                kExplorerPageSize);
             break;
         }
     };
@@ -540,6 +582,7 @@ static DWORD WINAPI ThreadMain(LPVOID /*param*/) {
         }
         if (ch == '3') {
             tab = MainTab::Explorer;
+            explorerEnsureBrowseBank();
             redraw();
             continue;
         }
@@ -709,24 +752,51 @@ static DWORD WINAPI ThreadMain(LPVOID /*param*/) {
                 continue;
             }
             if (ch == 13) {
-                if (explorerQuery.empty()) {
-                    explorerStatus = "Type a non-empty substring first.";
-                    redraw();
-                    continue;
-                }
                 explorerStatus = "Searching...";
                 redraw();
                 std::string searchErr;
-                if (RunMetadataMethodSearch(explorerQuery, 4000, explorerResults, &searchErr)) {
-                    explorerStatus =
-                        explorerResults.empty()
-                            ? "No matches (Explorer accepts ASCII 32-126 only; see session log line [Explorer])."
-                            : "Done.";
+                explorerHitBank.clear();
+                explorerPage = 0;
+                size_t qs = explorerQuery.find_first_not_of(" \t\r\n");
+                const bool emptyQ = qs == std::string::npos;
+                const int cap = emptyQ ? kExplorerBrowseBankCap : 4000;
+                if (RunMetadataMethodSearch(emptyQ ? std::string() : explorerQuery, cap, explorerHitBank, &searchErr)) {
+                    explorerSyncPageWindow();
+                    explorerSelected = 0;
+                    if (explorerHitBank.empty()) {
+                        explorerStatus = emptyQ ? "Browse: no methods." : "No matches (see session log line [Explorer]).";
+                    } else {
+                        explorerStatus = emptyQ
+                            ? ("Browse: " + std::to_string(explorerHitBank.size()) + " in memory; [ / ] pages (5 per page).")
+                            : ("Done: " + std::to_string(explorerHitBank.size()) + " hit(s); [ / ] pages (5 per page).");
+                    }
                 } else {
                     explorerStatus = searchErr.empty() ? "Search failed." : searchErr;
+                    explorerHitBank.clear();
                     explorerResults.clear();
+                    explorerSelected = 0;
                 }
-                explorerSelected = 0;
+                redraw();
+                continue;
+            }
+            if (ch == '[') {
+                if (explorerPage > 0) {
+                    explorerPage--;
+                    explorerSyncPageWindow();
+                    explorerSelected = 0;
+                }
+                redraw();
+                continue;
+            }
+            if (ch == ']') {
+                if (!explorerHitBank.empty()) {
+                    const int maxPage = (int)((explorerHitBank.size() + (size_t)kExplorerPageSize - 1) / (size_t)kExplorerPageSize) - 1;
+                    if (explorerPage < maxPage) {
+                        explorerPage++;
+                        explorerSyncPageWindow();
+                        explorerSelected = 0;
+                    }
+                }
                 redraw();
                 continue;
             }

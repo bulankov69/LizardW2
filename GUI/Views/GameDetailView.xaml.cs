@@ -1,10 +1,12 @@
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.Diagnostics;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Controls;
@@ -32,6 +34,15 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
     private bool _suppressQuietLaunchPersist;
 
     private readonly ObservableCollection<ExplorerHitRowViewModel> _explorerHitRows = new();
+    private readonly List<MetadataExplorerHitDto> _explorerHitBank = new();
+    private int _explorerPageSize = 5;
+    private const int ExplorerPageSizeMin = 1;
+    private const int ExplorerPageSizeMax = 100;
+    private const int ExplorerResultBankCap = 2000;
+    private int _explorerPageIndex;
+    private bool _explorerLastBrowseMode;
+    private bool _explorerSearchInProgress;
+    private bool _explorerDidInitialPopulate;
     private ObservableCollection<LizardHookConfigEntry>? _hookModelsObserved;
 
     public GameDetailView()
@@ -40,6 +51,8 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         CopyHooksCheck.IsChecked = true;
         ExplorerHitsList.ItemsSource = _explorerHitRows;
         Resources["ExplorerConfigToggleTip"] = Ui.T("Explorer.ConfigToggleHint");
+        ExplorerPerPageBox.Text = _explorerPageSize.ToString(CultureInfo.InvariantCulture);
+        ExplorerPageJumpBox.Text = "1";
     }
 
     private static string GameDir(GameCandidate g) =>
@@ -57,8 +70,17 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
     public void Configure(GameCandidate game)
     {
         _game = game;
+        _explorerHitBank.Clear();
+        _explorerPageIndex = 0;
+        _explorerPageSize = 5;
         _explorerHitRows.Clear();
+        _explorerDidInitialPopulate = false;
+        ExplorerPagerNavRow.Visibility = Visibility.Collapsed;
+        ExplorerBusyHost.Visibility = Visibility.Collapsed;
+        ExplorerBusyBar.IsIndeterminate = false;
         ExplorerStatusText.Text = "";
+        ExplorerPerPageBox.Text = _explorerPageSize.ToString(CultureInfo.InvariantCulture);
+        ExplorerPageJumpBox.Text = "1";
         ApplyUiStrings();
         SyncQuietLaunchCheckFromSettings();
         RefreshSummaryFields();
@@ -115,6 +137,12 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         ExplorerColMethod.Header = Ui.T("Explorer.Col.Method");
         ExplorerColParams.Header = Ui.T("Explorer.Col.Params");
         ExplorerColRva.Header = Ui.T("Explorer.Col.Rva");
+        ExplorerPrevPageButton.Content = Ui.T("Explorer.Btn.PrevPage");
+        ExplorerNextPageButton.Content = Ui.T("Explorer.Btn.NextPage");
+        ExplorerPageJumpLabel.Text = Ui.T("Explorer.Label.Page");
+        ExplorerPerPageLabel.Text = Ui.T("Explorer.Label.PerPage");
+        ExplorerPageGoButton.Content = Ui.T("Explorer.Btn.GoPage");
+        ExplorerPerPageApplyButton.Content = Ui.T("Explorer.Btn.ApplyPageSize");
 
         Resources["ExplorerConfigToggleTip"] = Ui.T("Explorer.ConfigToggleHint");
 
@@ -131,6 +159,9 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
             SyncLaunchCloseButton();
 
         RefreshExplorerUi();
+        ExplorerRefreshPagerChrome();
+        ExplorerRefreshStatusText();
+        ExplorerRefreshPagingInputState();
     }
 
     private void SyncLaunchCloseButton()
@@ -211,7 +242,7 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
 
         if (g.IsIl2Cpp)
         {
-            ExplorerHintText.Text = Ui.T("Explorer.Hint");
+            ExplorerHintText.Text = Ui.Format("Explorer.Hint", ExplorerResultBankCap);
             string? payloadDir = Shell?.InstallService.GetNativePayloadFolderForLauncherProcess();
             string bridgePath = payloadDir != null
                 ? Path.Combine(payloadDir, "LizardMetadataBridge.dll")
@@ -224,13 +255,15 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         }
         else
         {
-            ExplorerHintText.Text = Ui.T("Explorer.Hint.Mono");
+            ExplorerHintText.Text = Ui.Format("Explorer.Hint.Mono", ExplorerResultBankCap);
             ExplorerBridgeMissingText.Visibility = Visibility.Collapsed;
             bool managedOk = !string.IsNullOrEmpty(g.MonoManagedDirectory) &&
                                Directory.Exists(g.MonoManagedDirectory);
             ExplorerSearchButton.IsEnabled = managedOk;
             ExplorerQueryBox.IsEnabled = managedOk;
         }
+
+        ExplorerRefreshPagingInputState();
     }
 
     private static string GameAssemblyPath(GameCandidate g) =>
@@ -363,29 +396,56 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
             ToggleExplorerHitInConfig(row);
     }
 
-    private void DetailTabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private async void DetailTabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (DetailTabs.SelectedItem == ExplorerTab)
-            RefreshExplorerHitRowsConfig();
+        if (DetailTabs.SelectedItem != ExplorerTab)
+            return;
+
+        RefreshExplorerHitRowsConfig();
+        if (_explorerDidInitialPopulate)
+            return;
+
+        try
+        {
+            await RunExplorerSearchAsync().ConfigureAwait(true);
+        }
+        catch
+        {
+            // keep UI stable; user can press Search to retry
+        }
+        finally
+        {
+            _explorerDidInitialPopulate = true;
+        }
     }
 
-    private async void ExplorerSearch_Click(object sender, RoutedEventArgs e)
+    private async void ExplorerSearch_Click(object sender, RoutedEventArgs e) =>
+        await RunExplorerSearchAsync().ConfigureAwait(true);
+
+    private async Task RunExplorerSearchAsync()
     {
         if (_game is not { } g)
             return;
 
         var query = ExplorerQueryBox.Text?.Trim() ?? "";
-        if (string.IsNullOrEmpty(query))
-        {
-            ExplorerStatusText.Text = Ui.T("Explorer.QueryEmpty");
-            return;
-        }
+        var browse = string.IsNullOrEmpty(query);
+        ExplorerTrySyncPageSizeFromPerPageBox();
 
+        _explorerSearchInProgress = true;
+        SetExplorerBusy(true);
         ExplorerSearchButton.IsEnabled = false;
+        ExplorerQueryBox.IsEnabled = false;
+        ExplorerPrevPageButton.IsEnabled = false;
+        ExplorerNextPageButton.IsEnabled = false;
+        ExplorerRefreshPagingInputState();
         ExplorerStatusText.Text = Ui.T("Explorer.Status.Working");
         try
         {
-            (bool Ok, List<MetadataExplorerHitDto>? Hits, string? Error) result;
+            _explorerHitBank.Clear();
+            _explorerHitRows.Clear();
+            _explorerPageIndex = 0;
+
+            (bool Ok, List<MetadataExplorerHitDto>? Hits, string? Error) result = (false, null, null);
 
             if (g.IsIl2Cpp)
             {
@@ -405,8 +465,8 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
                 var gaArg = File.Exists(gaFull) ? gaFull : "";
                 try
                 {
-                    result = await System.Threading.Tasks.Task.Run(() =>
-                        MetadataExplorerBridge.Search(bridgePath, metaPath, gaArg, query)).ConfigureAwait(true);
+                    result = await Task.Run(() =>
+                        MetadataExplorerBridge.Search(bridgePath, metaPath, gaArg, query, ExplorerResultBankCap)).ConfigureAwait(true);
                 }
                 catch (Exception ex)
                 {
@@ -418,8 +478,8 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
             {
                 try
                 {
-                    result = await System.Threading.Tasks.Task.Run(() =>
-                        MonoManagedExplorerSearch.Search(g.MonoManagedDirectory, query)).ConfigureAwait(true);
+                    result = await Task.Run(() =>
+                        MonoManagedExplorerSearch.Search(g.MonoManagedDirectory, query, ExplorerResultBankCap)).ConfigureAwait(true);
                 }
                 catch (Exception ex)
                 {
@@ -428,7 +488,6 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
                 }
             }
 
-            _explorerHitRows.Clear();
             if (!result.Ok)
             {
                 ExplorerStatusText.Text = result.Error ?? Ui.T("Explorer.Status.None");
@@ -442,15 +501,212 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
                 return;
             }
 
-            foreach (var h in list)
-                _explorerHitRows.Add(new ExplorerHitRowViewModel(h, IsExplorerHookFullNameInConfig));
-
-            ExplorerStatusText.Text = Ui.Format("Explorer.Status.Hits", list.Count);
+            _explorerHitBank.AddRange(list);
+            _explorerLastBrowseMode = browse;
+            ExplorerClampPageIndex();
+            ExplorerApplyPage();
+            ExplorerRefreshStatusText();
         }
         finally
         {
+            _explorerSearchInProgress = false;
+            SetExplorerBusy(false);
             RefreshExplorerUi();
+            ExplorerRefreshPagerChrome();
+            ExplorerRefreshPagingInputState();
         }
+    }
+
+    private void ExplorerTrySyncPageSizeFromPerPageBox()
+    {
+        if (!int.TryParse(ExplorerPerPageBox.Text?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n))
+            return;
+        if (n < ExplorerPageSizeMin || n > ExplorerPageSizeMax)
+            return;
+        _explorerPageSize = n;
+    }
+
+    private void SetExplorerBusy(bool busy)
+    {
+        ExplorerBusyHost.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        ExplorerBusyBar.IsIndeterminate = busy;
+    }
+
+    private int GetExplorerEffectivePageSize() =>
+        Math.Clamp(_explorerPageSize, ExplorerPageSizeMin, ExplorerPageSizeMax);
+
+    private void ExplorerClampPageIndex()
+    {
+        if (_explorerHitBank.Count == 0)
+        {
+            _explorerPageIndex = 0;
+            return;
+        }
+
+        var ps = GetExplorerEffectivePageSize();
+        var totalPages = Math.Max(1, (_explorerHitBank.Count + ps - 1) / ps);
+        if (_explorerPageIndex >= totalPages)
+            _explorerPageIndex = totalPages - 1;
+        if (_explorerPageIndex < 0)
+            _explorerPageIndex = 0;
+    }
+
+    private void ExplorerApplyPage()
+    {
+        _explorerHitRows.Clear();
+        var ps = GetExplorerEffectivePageSize();
+        var start = _explorerPageIndex * ps;
+        for (var i = 0; i < ps && start + i < _explorerHitBank.Count; i++)
+        {
+            var h = _explorerHitBank[start + i];
+            _explorerHitRows.Add(new ExplorerHitRowViewModel(h, IsExplorerHookFullNameInConfig));
+        }
+
+        RefreshExplorerHitRowsConfig();
+    }
+
+    private void ExplorerRefreshPagerChrome()
+    {
+        var ps = GetExplorerEffectivePageSize();
+        ExplorerPageJumpBox.Text = (_explorerPageIndex + 1).ToString(CultureInfo.InvariantCulture);
+
+        if (_explorerHitBank.Count == 0)
+        {
+            ExplorerPagerNavRow.Visibility = Visibility.Collapsed;
+            ExplorerPrevPageButton.IsEnabled = false;
+            ExplorerNextPageButton.IsEnabled = false;
+            return;
+        }
+
+        if (_explorerHitBank.Count <= ps)
+        {
+            ExplorerPagerNavRow.Visibility = Visibility.Collapsed;
+            ExplorerPrevPageButton.IsEnabled = false;
+            ExplorerNextPageButton.IsEnabled = false;
+            return;
+        }
+
+        ExplorerPagerNavRow.Visibility = Visibility.Visible;
+        var totalPages = (_explorerHitBank.Count + ps - 1) / ps;
+        if (_explorerPageIndex >= totalPages)
+            _explorerPageIndex = Math.Max(0, totalPages - 1);
+
+        ExplorerPageInfoText.Text = Ui.Format("Explorer.Pager.Line", _explorerPageIndex + 1, totalPages, ps);
+        ExplorerPrevPageButton.IsEnabled = _explorerPageIndex > 0;
+        ExplorerNextPageButton.IsEnabled = _explorerPageIndex < totalPages - 1;
+    }
+
+    private void ExplorerRefreshPagingInputState()
+    {
+        if (_game is not { } g)
+            return;
+
+        bool canUseExplorer;
+        if (g.IsIl2Cpp)
+        {
+            var payloadDir = Shell?.InstallService.GetNativePayloadFolderForLauncherProcess();
+            var bridgePath = payloadDir != null ? Path.Combine(payloadDir, "LizardMetadataBridge.dll") : "";
+            canUseExplorer = !string.IsNullOrEmpty(bridgePath) && File.Exists(bridgePath) &&
+                             !string.IsNullOrEmpty(g.MetadataPath);
+        }
+        else
+        {
+            canUseExplorer = !string.IsNullOrEmpty(g.MonoManagedDirectory) &&
+                             Directory.Exists(g.MonoManagedDirectory);
+        }
+
+        var idle = !_explorerSearchInProgress && canUseExplorer;
+        var hasBank = _explorerHitBank.Count > 0;
+        ExplorerPerPageBox.IsEnabled = idle;
+        ExplorerPerPageApplyButton.IsEnabled = idle;
+        ExplorerPageJumpBox.IsEnabled = idle && hasBank;
+        ExplorerPageGoButton.IsEnabled = idle && hasBank;
+    }
+
+    private void ExplorerRefreshStatusText()
+    {
+        if (_explorerHitBank.Count == 0)
+            return;
+
+        var ps = GetExplorerEffectivePageSize();
+        var head = _explorerLastBrowseMode
+            ? Ui.Format("Explorer.Status.Browse", _explorerHitBank.Count, ExplorerResultBankCap)
+            : Ui.Format("Explorer.Status.Hits", _explorerHitBank.Count);
+
+        if (_explorerHitBank.Count > ps)
+        {
+            var totalPages = (_explorerHitBank.Count + ps - 1) / ps;
+            head += " " + Ui.Format("Explorer.Pager.Line", _explorerPageIndex + 1, totalPages, ps);
+        }
+
+        ExplorerStatusText.Text = head;
+    }
+
+    private void ExplorerPrevPage_Click(object sender, RoutedEventArgs e)
+    {
+        if (_explorerPageIndex <= 0)
+            return;
+        _explorerPageIndex--;
+        ExplorerApplyPage();
+        ExplorerRefreshPagerChrome();
+        ExplorerRefreshStatusText();
+    }
+
+    private void ExplorerNextPage_Click(object sender, RoutedEventArgs e)
+    {
+        var ps = GetExplorerEffectivePageSize();
+        var totalPages = (_explorerHitBank.Count + ps - 1) / ps;
+        if (_explorerPageIndex >= totalPages - 1)
+            return;
+        _explorerPageIndex++;
+        ExplorerApplyPage();
+        ExplorerRefreshPagerChrome();
+        ExplorerRefreshStatusText();
+    }
+
+    private void ExplorerPageGo_Click(object sender, RoutedEventArgs e)
+    {
+        if (_explorerHitBank.Count == 0)
+            return;
+
+        var ps = GetExplorerEffectivePageSize();
+        var totalPages = Math.Max(1, (_explorerHitBank.Count + ps - 1) / ps);
+        if (!int.TryParse(ExplorerPageJumpBox.Text?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var page1))
+        {
+            ExplorerPageJumpBox.Text = (_explorerPageIndex + 1).ToString(CultureInfo.InvariantCulture);
+            return;
+        }
+
+        var p = Math.Clamp(page1, 1, totalPages);
+        _explorerPageIndex = p - 1;
+        ExplorerPageJumpBox.Text = p.ToString(CultureInfo.InvariantCulture);
+        ExplorerApplyPage();
+        ExplorerRefreshPagerChrome();
+        ExplorerRefreshStatusText();
+    }
+
+    private void ExplorerPerPageApply_Click(object sender, RoutedEventArgs e)
+    {
+        if (!int.TryParse(ExplorerPerPageBox.Text?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n))
+        {
+            ExplorerStatusText.Text = Ui.Format("Explorer.Status.BadPageSize", ExplorerPageSizeMin, ExplorerPageSizeMax);
+            ExplorerPerPageBox.Text = GetExplorerEffectivePageSize().ToString(CultureInfo.InvariantCulture);
+            return;
+        }
+
+        if (n < ExplorerPageSizeMin || n > ExplorerPageSizeMax)
+        {
+            ExplorerStatusText.Text = Ui.Format("Explorer.Status.BadPageSize", ExplorerPageSizeMin, ExplorerPageSizeMax);
+            ExplorerPerPageBox.Text = GetExplorerEffectivePageSize().ToString(CultureInfo.InvariantCulture);
+            return;
+        }
+
+        _explorerPageSize = n;
+        ExplorerPerPageBox.Text = _explorerPageSize.ToString(CultureInfo.InvariantCulture);
+        ExplorerClampPageIndex();
+        ExplorerApplyPage();
+        ExplorerRefreshPagerChrome();
+        ExplorerRefreshStatusText();
     }
 
     private void ExplorerQueryBox_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)

@@ -2,5 +2,5 @@ namespace LizardLauncher;
 
 public static class LauncherVersion
 {
-    public const string Display = "v6.0";
+    public const string Display = "v6.1";
 }

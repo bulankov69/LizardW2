@@ -21,8 +21,8 @@ static bool SearchMonoMethodsForExplorerRuntime(
     std::string* errorMessage
 ) {
     outLines.clear();
-    if (needle.empty() || maxResults <= 0) {
-        if (errorMessage) *errorMessage = "Search query is empty.";
+    if (maxResults <= 0) {
+        if (errorMessage) *errorMessage = "maxResults is invalid.";
         return false;
     }
 
@@ -150,12 +150,13 @@ bool RunMetadataMethodSearch(
 ) {
     outLines.clear();
     size_t qs = needle.find_first_not_of(" \t\r\n");
+    std::string q;
     if (qs == std::string::npos) {
-        if (errorMessage) *errorMessage = "Search query is empty.";
-        return false;
+        q.clear(); // browse
+    } else {
+        size_t qe = needle.find_last_not_of(" \t\r\n");
+        q = needle.substr(qs, qe - qs + 1);
     }
-    size_t qe = needle.find_last_not_of(" \t\r\n");
-    const std::string q = needle.substr(qs, qe - qs + 1);
 
     GameRuntimeMode mode = DetectGameRuntimeMode();
     if (mode == GameRuntimeMode::Mono) {

@@ -304,15 +304,10 @@ public static class MonoManagedExplorerSearch
 
 file static class ExplorerOfflineNorm
 {
+    /// <summary>Empty trimmed needle is allowed: Il2CPP bridge lists the first maxResults methods in metadata order; Mono lists from the start of scanned assemblies.</summary>
     public static bool TryNeedle(string needle, out string q, out string? err)
     {
         q = needle.Trim();
-        if (string.IsNullOrEmpty(q))
-        {
-            err = "Empty query.";
-            return false;
-        }
-
         err = null;
         return true;
     }
