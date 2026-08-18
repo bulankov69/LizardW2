@@ -1,0 +1,213 @@
+namespace LizardInstaller.Localization;
+
+public static class Ui
+{
+    private static readonly Dictionary<string, (string En, string Ru)> Map = new()
+    {
+        ["Window.Title"] = (
+            "LizardW2Hack — installer",
+            "LizardW2Hack — установщик"),
+
+        ["Intro"] = (
+            "Il2CPP Unity: finds games with GameAssembly.dll and global-metadata.dat. Doorstop files from Release\\x64 or Release\\x86 are copied next to the game .exe.",
+            "Il2CPP Unity: поиск игр с GameAssembly.dll и global-metadata.dat. Рядом с .exe копируются файлы Doorstop из Release\\x64 или Release\\x86."),
+
+        ["Btn.Scan"] = (
+            "Scan disks (Steam / Epic / GOG)",
+            "Сканировать диски (Steam / Epic / GOG)"),
+
+        ["Btn.AddFolder"] = (
+            "Add folder…",
+            "Добавить папку…"),
+
+        ["Btn.Install"] = (
+            "Install",
+            "Установить"),
+
+        ["Btn.Uninstall"] = (
+            "Uninstall",
+            "Удалить"),
+
+        ["Chk.CopyHooks"] = (
+            "Copy LizardHooks.txt from the example if missing",
+            "Копировать LizardHooks.txt из примера, если файла нет"),
+
+        ["Chk.RemoveHooks"] = (
+            "Also delete LizardHooks.txt when uninstalling",
+            "При удалении также стереть LizardHooks.txt"),
+
+        ["Lang.Label"] = (
+            "Language:",
+            "Язык:"),
+
+        ["Col.Game"] = (
+            "Game",
+            "Игра"),
+
+        ["Col.Arch"] = (
+            "Arch.",
+            "Арх."),
+
+        ["Col.Meta"] = (
+            "meta",
+            "meta"),
+
+        ["Col.Mod"] = (
+            "Mod",
+            "Мод"),
+
+        ["Details.Header"] = (
+            "Details",
+            "Детали"),
+
+        ["Details.Folder"] = (
+            "Folder",
+            "Каталог"),
+
+        ["Details.Exe"] = (
+            "EXE",
+            "EXE"),
+
+        ["Details.Compat"] = (
+            "Compatibility",
+            "Совместимость"),
+
+        ["Details.ProcessArch"] = (
+            "Process architecture: {0}",
+            "Разрядность процесса: {0}"),
+
+        ["Details.Il2Cpp"] = (
+            "Il2CPP: yes",
+            "Il2CPP: да"),
+
+        ["InstalledYes"] = (
+            "yes",
+            "да"),
+
+        ["InstalledNo"] = (
+            "no",
+            "нет"),
+
+        ["Status.PayloadMissing"] = (
+            "Build payload not found: keep the installer next to the x64 and x86 folders (as after build.ps1: Release\\Installer with Release\\x64 and Release\\x86).",
+            "Сборки не найдены: положите установщик рядом с папками x64 и x86 (как после build.ps1: Release\\Installer и Release\\x64, Release\\x86)."),
+
+        ["Status.PayloadOk"] = (
+            "Artifacts: {0}   ({1}, {2})",
+            "Каталог артефактов: {0}   ({1}, {2})"),
+
+        ["Status.ArtifactsShort"] = (
+            "Artifacts: {0}",
+            "Каталог артефактов: {0}"),
+
+        ["Status.ScanResult"] = (
+            "Il2CPP games found: {0}.  {1}",
+            "Найдено игр (Il2CPP): {0}.  {1}"),
+
+        ["Msg.ScanError"] = (
+            "Scan error",
+            "Ошибка сканирования"),
+
+        ["Msg.FolderTitle"] = (
+            "Folder",
+            "Папка"),
+
+        ["Msg.FolderEmpty"] = (
+            "No Il2CPP game in the selected folder (need GameAssembly.dll + global-metadata.dat under *_Data).",
+            "В выбранной папке не найдено Il2CPP-сборки (GameAssembly.dll + global-metadata.dat рядом с *_Data)."),
+
+        ["Msg.FolderAdded"] = (
+            "Added: {0}.",
+            "Добавлено: {0}."),
+
+        ["Msg.Error"] = (
+            "Error",
+            "Ошибка"),
+
+        ["Msg.CannotInstall"] = (
+            "Cannot install",
+            "Нельзя установить"),
+
+        ["Msg.InstallDone"] = (
+            "Doorstop and Lizard files were copied to the game folder.",
+            "Файлы Doorstop и Lizard скопированы в каталог игры."),
+
+        ["Msg.InstallTitle"] = (
+            "Install",
+            "Установка"),
+
+        ["Msg.InstallError"] = (
+            "Install error",
+            "Ошибка установки"),
+
+        ["Msg.UninstallConfirm"] = (
+            "Remove Lizard.dll, Doorstop.dll, winhttp.dll and doorstop_config.ini from the game folder?",
+            "Удалить Lizard.dll, Doorstop.dll, winhttp.dll и doorstop_config.ini из каталога игры?"),
+
+        ["Msg.UninstallTitle"] = (
+            "Confirm",
+            "Подтверждение"),
+
+        ["Msg.UninstallDone"] = (
+            "Removal completed (files that could be deleted).",
+            "Удаление выполнено (доступные файлы)."),
+
+        ["Msg.UninstallDoneTitle"] = (
+            "Uninstall",
+            "Удаление"),
+
+        ["FolderDialog.Hint"] = (
+            "Game folder (where GameAssembly.dll is)",
+            "Каталог с игрой (где лежит GameAssembly.dll)"),
+
+        ["Err.NoX64"] = (
+            "No x64 build: Release\\x64 with Lizard.dll is missing. Run build.ps1 -Platform x64 or Both.",
+            "Нет сборки x64: в каталоге Release отсутствует папка x64 с Lizard.dll. Соберите build.ps1 -Platform x64 или Both."),
+
+        ["Err.NoX86"] = (
+            "No x86 build: Release\\x86 with Lizard.dll is missing. Run build.ps1 -Platform x86 or Both.",
+            "Нет сборки x86: в каталоге Release отсутствует папка x86 с Lizard.dll. Соберите build.ps1 -Platform x86 или Both."),
+
+        ["Err.MissingPayloadFile"] = (
+            "Missing file in build folder: {0}",
+            "В папке сборки не хватает файла: {0}"),
+
+        ["Meta.Unreadable"] = (
+            "metadata: could not read version",
+            "metadata: не удалось прочитать версию"),
+
+        ["Meta.RangeOk"] = (
+            "metadata v{0}: expected compatible",
+            "metadata v{0}: ожидаемо совместимо"),
+
+        ["Meta.Ge32"] = (
+            "metadata v{0}: resolver may need updates (≥32)",
+            "metadata v{0}: может потребоваться доработка резолвера (≥32)"),
+
+        ["Meta.Old"] = (
+            "metadata v{0}: very old or unusual layout — verify manually",
+            "metadata v{0}: очень старая/нестандартная разметка — проверьте вручную"),
+    };
+
+    public static UiLanguage Language { get; private set; } = UiLanguage.English;
+
+    public static void SetLanguage(UiLanguage lang)
+    {
+        if (Language == lang)
+            return;
+        Language = lang;
+    }
+
+    public static string T(string key)
+    {
+        if (!Map.TryGetValue(key, out var pair))
+            return key;
+        return Language == UiLanguage.Russian ? pair.Ru : pair.En;
+    }
+
+    public static string Format(string key, params object?[] args)
+    {
+        var fmt = T(key);
+        return string.Format(fmt, args);
+    }
+}

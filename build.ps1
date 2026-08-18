@@ -268,4 +268,17 @@ foreach ($t in $targets) {
     }
 }
 
+$installerProj = Join-Path $root "LizardInstaller\LizardInstaller.csproj"
+if (-not (Test-Path $installerProj)) {
+    throw "LizardInstaller project not found: $installerProj"
+}
+
+$installerOut = Join-Path $root "Release\Installer"
+Write-Host "==> Publishing LizardInstaller [$Configuration] -> $installerOut"
+dotnet publish $installerProj -c $Configuration -o $installerOut
+if ($LASTEXITCODE -ne 0) {
+    throw "LizardInstaller publish failed with exit code $LASTEXITCODE"
+}
+Write-Host "==> Installer: $(Join-Path $installerOut 'LizardW2Hack.exe')"
+
 Write-Host "==> Build completed successfully."

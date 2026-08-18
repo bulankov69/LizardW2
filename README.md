@@ -11,6 +11,7 @@
   - [Три вкладки главного меню (1–3)](#три-вкладки-главного-меню-1–3)
 - [Как это работает](#как-это-работает)
 - [Сборка](#сборка)
+- [Установщик (GUI)](#установщик-gui)
 - [Использование](#использование)
 - [Пример `doorstop_config.ini`](#пример-doorstop_configini)
 - [Благодарности](#благодарности)
@@ -212,8 +213,18 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1 `
 
 - **`.\Release\x64`** — `Lizard.dll`, `Doorstop.dll`, `doorstop_config.ini`, `winhttp.dll`
 - **`.\Release\x86`** — то же для 32-bit игр
+- **`.\Release\Installer\LizardW2Hack.exe`** — GUI-установщик (см. [ниже](#установщик-gui))
 
 Секция **`[Il2Cpp]`** в каждом каталоге заполняется скриптом: для x64 — под x64 CoreCLR, для x86 — под x86 CoreCLR.
+
+### Установщик (GUI)
+
+Скрипт **`build.ps1`** дополнительно публикует WPF-приложение в **`Release\Installer`** (`LizardW2Hack.exe`). Оно ищет установленные Il2CPP-игры (Steam / Epic / GOG или выбранная папка), показывает разрядность процесса и версию `global-metadata.dat`, копирует или удаляет файлы Doorstop из **`Release\x64`** / **`Release\x86`** рядом с игровым `.exe`.
+
+- **Язык интерфейса:** по умолчанию **английский**; **русский** включается в списке **Language / Язык** в правом верхнем углу окна.
+- **Сохранение выбора:** `%LocalAppData%\LizardW2Hack\installer.lang` (`en` или `ru`).
+- **Зависимость:** установленный **.NET 6 Desktop Runtime** (тот же класс рантайма, что и у managed bootstrap Doorstop).
+- **Распространение:** отдавайте пользователю весь каталог **`Release`** (подкаталоги **`x64`**, **`x86`**, **`Installer`**) — установщик поднимает вверх по путям и находит папки с `Lizard.dll`.
 
 Если MSBuild не в PATH, используйте **Developer PowerShell for Visual Studio** или укажите полный путь к `MSBuild.exe`.
 
