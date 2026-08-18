@@ -17,7 +17,6 @@ public partial class MainWindow : Window, ILauncherShell
     private readonly LizardInstallService _install = new();
     private readonly GameListView _listView;
     private readonly GameDetailView _detailView;
-    private bool _suppressLanguageCombo;
     /// <summary>Footer line after scan (<see cref="SetScanStatusLine"/>) vs payload status.</summary>
     private bool _statusLineShowsScan;
     private int _lastScanCount;
@@ -28,6 +27,7 @@ public partial class MainWindow : Window, ILauncherShell
         _listView = new GameListView { Shell = this };
         _detailView = new GameDetailView { Shell = this };
         _listView.BindGames(_games);
+        _listView.LanguagePreferenceChanged += OnListLanguagePreferenceChanged;
         ShellContent.Content = _listView;
     }
 
@@ -71,33 +71,16 @@ public partial class MainWindow : Window, ILauncherShell
         if (saved.HasValue)
             Ui.SetLanguage(saved.Value);
 
-        SyncLanguageCombo();
         ApplyChromeStrings();
+        _listView.SyncLanguageFromModel();
         _listView.ApplyUiStrings();
         RefreshPayloadStatus();
 
         await _listView.RunDefaultScanAsync();
     }
 
-    private void SyncLanguageCombo()
+    private void OnListLanguagePreferenceChanged(UiLanguage lang)
     {
-        _suppressLanguageCombo = true;
-        try
-        {
-            LanguageCombo.SelectedIndex = Ui.Language == UiLanguage.Russian ? 1 : 0;
-        }
-        finally
-        {
-            _suppressLanguageCombo = false;
-        }
-    }
-
-    private void LanguageCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_suppressLanguageCombo || !IsLoaded)
-            return;
-
-        var lang = LanguageCombo.SelectedIndex == 1 ? UiLanguage.Russian : UiLanguage.English;
         Ui.SetLanguage(lang);
         LanguageStorage.Save(lang);
         ApplyChromeStrings();
@@ -111,9 +94,7 @@ public partial class MainWindow : Window, ILauncherShell
     private void ApplyChromeStrings()
     {
         Title = Ui.T("Window.Title");
-        AppTitleText.Text = Ui.T("Window.Title");
-        IntroTextBlock.Text = Ui.T("Intro");
-        LanguageLabelText.Text = Ui.T("Lang.Label");
+        AppTitleText.Text = Ui.T("App.ShortName");
         BuildGithubFooter();
     }
 
@@ -190,6 +171,7 @@ public partial class MainWindow : Window, ILauncherShell
     private static GameCandidate CloneLocalized(GameCandidate g) =>
         new()
         {
+            SourceKind = g.SourceKind,
             Title = g.Title,
             GameRoot = g.GameRoot,
             ExePath = g.ExePath,

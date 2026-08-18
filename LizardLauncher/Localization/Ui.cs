@@ -1,3 +1,5 @@
+using LizardLauncher.Models;
+
 namespace LizardLauncher.Localization;
 
 public static class Ui
@@ -8,25 +10,33 @@ public static class Ui
             "LizardW2Hack — launcher",
             "LizardW2Hack — лаунчер"),
 
+        ["App.ShortName"] = (
+            "LizardW2Hack",
+            "LizardW2Hack"),
+
         ["Intro"] = (
             "Il2CPP Unity: finds games with GameAssembly.dll and global-metadata.dat. Doorstop files from Release\\x64 or Release\\x86 are copied next to the game .exe.",
             "Il2CPP Unity: поиск игр с GameAssembly.dll и global-metadata.dat. Рядом с .exe копируются файлы Doorstop из Release\\x64 или Release\\x86."),
 
         ["List.Hint"] = (
-            "Click a game in the list to open its page (install, launch, logs, LizardHooks.txt).",
-            "Нажмите на игру в списке, чтобы открыть страницу (установка, запуск, логи, LizardHooks.txt)."),
+            "Click a game for its page: launch, tabs for info, hooks config, and session log.",
+            "Нажмите на игру: запуск сверху, вкладки — инфо, конфиг хуков и лог сессии."),
 
         ["Btn.Back"] = (
             "← Back to list",
             "← К списку"),
 
+        ["Tab.Info"] = (
+            "Info",
+            "Инфо"),
+
         ["Tab.Logs"] = (
-            "Session log",
-            "Сессионный лог"),
+            "Logs",
+            "Логи"),
 
         ["Tab.Config"] = (
-            "LizardHooks.txt",
-            "LizardHooks.txt"),
+            "Configuration",
+            "Конфигурация"),
 
         ["Btn.RefreshLogs"] = (
             "Refresh log",
@@ -139,6 +149,30 @@ public static class Ui
         ["Col.Game"] = (
             "Game",
             "Игра"),
+
+        ["Col.Source"] = (
+            "Source",
+            "Источник"),
+
+        ["Src.Steam"] = (
+            "Steam",
+            "Steam"),
+
+        ["Src.Epic"] = (
+            "Epic Games",
+            "Epic Games"),
+
+        ["Src.Gog"] = (
+            "GOG",
+            "GOG"),
+
+        ["Src.Custom"] = (
+            "Custom",
+            "Папка (вручную)"),
+
+        ["Src.Other"] = (
+            "Other",
+            "Другое"),
 
         ["Col.Arch"] = (
             "Arch.",
@@ -306,4 +340,14 @@ public static class Ui
         var fmt = T(key);
         return string.Format(fmt, args);
     }
+
+    public static string SourceKindLabel(GameSourceKind kind) =>
+        T(kind switch
+        {
+            GameSourceKind.Steam => "Src.Steam",
+            GameSourceKind.EpicGames => "Src.Epic",
+            GameSourceKind.GogGalaxy => "Src.Gog",
+            GameSourceKind.CustomFolder => "Src.Custom",
+            _ => "Src.Other",
+        });
 }

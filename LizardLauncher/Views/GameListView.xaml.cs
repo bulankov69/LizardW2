@@ -1,6 +1,8 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using LizardLauncher.Localization;
@@ -12,11 +14,59 @@ namespace LizardLauncher.Views;
 
 public partial class GameListView : System.Windows.Controls.UserControl
 {
+    private static readonly string[] SortPropertyByColumnIndex =
+    {
+        nameof(GameCandidate.Title),
+        nameof(GameCandidate.SourceKind),
+        nameof(GameCandidate.Architecture),
+        nameof(GameCandidate.MetadataVersion),
+        nameof(GameCandidate.LizardFilesPresent),
+    };
+
     public ILauncherShell? Shell { get; set; }
+
+    /// <summary>Fired when the user picks UI language from the combo (main window persists and refreshes).</summary>
+    public event Action<UiLanguage>? LanguagePreferenceChanged;
+
+    private bool _suppressLanguageCombo;
+    private string? _sortPropertyName;
+    private ListSortDirection _sortDirection = ListSortDirection.Ascending;
 
     public GameListView()
     {
         InitializeComponent();
+    }
+
+    /// <summary>ListView AddHandler(GridViewColumnHeader.ClickEvent, …) throws; header hook via tunneling + visual walk.</summary>
+    private void GamesList_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        for (DependencyObject? d = e.OriginalSource as DependencyObject;
+             d != null;
+             d = VisualTreeHelper.GetParent(d))
+        {
+            if (d is GridViewColumnHeader header)
+            {
+                if (ApplySortForHeader(header))
+                    e.Handled = true;
+                return;
+            }
+
+            if (ReferenceEquals(d, GamesList))
+                return;
+        }
+    }
+
+    internal void SyncLanguageFromModel()
+    {
+        _suppressLanguageCombo = true;
+        try
+        {
+            LanguageCombo.SelectedIndex = Ui.Language == UiLanguage.Russian ? 1 : 0;
+        }
+        finally
+        {
+            _suppressLanguageCombo = false;
+        }
     }
 
     public void BindGames(ObservableCollection<GameCandidate> games)
@@ -28,17 +78,61 @@ public partial class GameListView : System.Windows.Controls.UserControl
     {
         ScanButton.Content = Ui.T("Btn.Scan");
         AddFolderButton.Content = Ui.T("Btn.AddFolder");
+        LanguageLabelText.Text = Ui.T("Lang.Label");
         ListHintText.Text = Ui.T("List.Hint");
         if (GamesList.View is GridView gv)
         {
-            if (gv.Columns.Count >= 4)
+            if (gv.Columns.Count >= 5)
             {
                 gv.Columns[0].Header = Ui.T("Col.Game");
-                gv.Columns[1].Header = Ui.T("Col.Arch");
-                gv.Columns[2].Header = Ui.T("Col.Meta");
-                gv.Columns[3].Header = Ui.T("Col.Mod");
+                gv.Columns[1].Header = Ui.T("Col.Source");
+                gv.Columns[2].Header = Ui.T("Col.Arch");
+                gv.Columns[3].Header = Ui.T("Col.Meta");
+                gv.Columns[4].Header = Ui.T("Col.Mod");
             }
         }
+    }
+
+    /// <returns>True if header was a normal data column and sort was applied.</returns>
+    private bool ApplySortForHeader(GridViewColumnHeader header)
+    {
+        if (header.Role != GridViewColumnHeaderRole.Normal)
+            return false;
+        if (header.Column is null || GamesList.View is not GridView gv)
+            return false;
+
+        var idx = gv.Columns.IndexOf(header.Column);
+        if (idx < 0 || idx >= SortPropertyByColumnIndex.Length)
+            return false;
+
+        var key = SortPropertyByColumnIndex[idx];
+
+        ICollectionView view = CollectionViewSource.GetDefaultView(GamesList.ItemsSource);
+        if (view == null || !view.CanSort)
+            return false;
+
+        if (_sortPropertyName == key)
+            _sortDirection = _sortDirection == ListSortDirection.Ascending
+                ? ListSortDirection.Descending
+                : ListSortDirection.Ascending;
+        else
+        {
+            _sortPropertyName = key;
+            _sortDirection = ListSortDirection.Ascending;
+        }
+
+        view.SortDescriptions.Clear();
+        view.SortDescriptions.Add(new SortDescription(key, _sortDirection));
+        return true;
+    }
+
+    private void LanguageCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressLanguageCombo || !IsLoaded)
+            return;
+
+        var lang = LanguageCombo.SelectedIndex == 1 ? UiLanguage.Russian : UiLanguage.English;
+        LanguagePreferenceChanged?.Invoke(lang);
     }
 
     private void GamesList_OnMouseLeftButtonUp(object sender, MouseButtonEventArgs e)

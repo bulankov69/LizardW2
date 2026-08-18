@@ -4,17 +4,36 @@
              Background="Transparent">
     <DockPanel>
         <StackPanel DockPanel.Dock="Top" Margin="12,12,12,0">
-            <StackPanel Orientation="Horizontal">
-                <Button x:Name="ScanButton"
-                        Click="Scan_Click"
-                        Style="{StaticResource Ui.Button.Primary}"
-                        MinWidth="200" />
-                <Button x:Name="AddFolderButton"
-                        Click="AddFolder_Click"
-                        Style="{StaticResource Ui.Button.Secondary}"
-                        Margin="10,0,0,0"
-                        MinWidth="160" />
-            </StackPanel>
+            <DockPanel LastChildFill="False">
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+                    <Button x:Name="ScanButton"
+                            Click="Scan_Click"
+                            Style="{StaticResource Ui.Button.Primary}"
+                            MinWidth="200" />
+                    <Button x:Name="AddFolderButton"
+                            Click="AddFolder_Click"
+                            Style="{StaticResource Ui.Button.Secondary}"
+                            Margin="10,0,0,0"
+                            MinWidth="160" />
+                </StackPanel>
+                <StackPanel DockPanel.Dock="Right"
+                            Orientation="Horizontal"
+                            VerticalAlignment="Center">
+                    <TextBlock x:Name="LanguageLabelText"
+                               VerticalAlignment="Center"
+                               Margin="0,0,10,0"
+                               Foreground="{DynamicResource Brush.Text}"
+                               FontSize="13" />
+                    <ComboBox x:Name="LanguageCombo"
+                              Width="136"
+                              Style="{StaticResource Ui.Combo}"
+                              VerticalAlignment="Center"
+                              SelectionChanged="LanguageCombo_SelectionChanged">
+                        <ComboBoxItem Content="English" />
+                        <ComboBoxItem Content="Русский" />
+                    </ComboBox>
+                </StackPanel>
+            </DockPanel>
             <TextBlock x:Name="ListHintText"
                        Margin="0,12,0,0"
                        Style="{StaticResource Ui.Text.Muted}"
@@ -25,6 +44,7 @@
         <ListView x:Name="GamesList"
                   Margin="12,12,12,12"
                   Style="{StaticResource Ui.ListView}"
+                  PreviewMouseLeftButtonDown="GamesList_PreviewMouseLeftButtonDown"
                   MouseLeftButtonUp="GamesList_OnMouseLeftButtonUp"
                   SelectionMode="Single">
             <ListView.Resources>
@@ -35,7 +55,8 @@
             </ListView.ItemContainerStyle>
             <ListView.View>
                 <GridView>
-                    <GridViewColumn Width="240" DisplayMemberBinding="{Binding Title}" />
+                    <GridViewColumn Width="220" DisplayMemberBinding="{Binding Title}" />
+                    <GridViewColumn Width="120" DisplayMemberBinding="{Binding SourceDisplay}" />
                     <GridViewColumn Width="56" DisplayMemberBinding="{Binding Architecture}" />
                     <GridViewColumn Width="48" DisplayMemberBinding="{Binding MetadataVersionDisplay}" />
                     <GridViewColumn Width="56" DisplayMemberBinding="{Binding LizardInstalledDisplay}" />

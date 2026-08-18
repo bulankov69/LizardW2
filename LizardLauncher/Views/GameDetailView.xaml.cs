@@ -66,8 +66,9 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         SummaryPathLabel.Text = Ui.T("Details.Folder");
         SummaryExeLabel.Text = Ui.T("Details.Exe");
         SummaryCompatLabel.Text = Ui.T("Details.Compat");
-        LogsTab.Header = Ui.T("Tab.Logs");
+        InfoTab.Header = Ui.T("Tab.Info");
         ConfigTab.Header = Ui.T("Tab.Config");
+        LogsTab.Header = Ui.T("Tab.Logs");
         RefreshLogsButton.Content = Ui.T("Btn.RefreshLogs");
         OpenLogFolderButton.Content = Ui.T("Btn.OpenGameFolder");
         SaveConfigButton.Content = Ui.T("Btn.SaveConfig");
@@ -195,6 +196,7 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
     private static GameCandidate CloneWithInstalled(GameCandidate g, bool installed) =>
         new()
         {
+            SourceKind = g.SourceKind,
             Title = g.Title,
             GameRoot = g.GameRoot,
             ExePath = g.ExePath,

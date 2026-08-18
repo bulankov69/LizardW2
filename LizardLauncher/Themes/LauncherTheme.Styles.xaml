@@ -329,6 +329,7 @@
     <Style x:Key="Ui.GridViewColumnHeader" TargetType="GridViewColumnHeader">
         <Setter Property="Background" Value="{DynamicResource Brush.GridHeaderBackground}" />
         <Setter Property="Foreground" Value="{DynamicResource Brush.Muted}" />
+        <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="FontSize" Value="11" />
         <Setter Property="Padding" Value="12,10" />
@@ -343,12 +344,77 @@
         <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
     </Style>
 
+    <Style x:Key="Ui.TabControl.Sidebar" TargetType="TabControl" BasedOn="{StaticResource Ui.TabControl}">
+        <Setter Property="TabStripPlacement" Value="Left" />
+        <Setter Property="Padding" Value="0" />
+    </Style>
+
     <Style x:Key="Ui.TabItem" TargetType="TabItem">
         <Setter Property="Padding" Value="16,10" />
         <Setter Property="FontSize" Value="13" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Margin" Value="0,0,4,0" />
         <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+    </Style>
+
+    <!-- Vertical strip: accent bar when selected -->
+    <Style x:Key="Ui.TabItem.Sidebar" TargetType="TabItem">
+        <Setter Property="Foreground" Value="{DynamicResource Brush.Muted}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Margin" Value="0,0,12,6" />
+        <Setter Property="MinWidth" Value="152" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="FontSize" Value="13.5" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TabItem">
+                    <Border x:Name="Root"
+                            Background="Transparent"
+                            BorderBrush="{DynamicResource Brush.Border}"
+                            BorderThickness="1"
+                            CornerRadius="10"
+                            SnapsToDevicePixels="True">
+                        <DockPanel Margin="0,0,-1,0" LastChildFill="True">
+                            <Border x:Name="AccentBar"
+                                    DockPanel.Dock="Left"
+                                    Width="4"
+                                    Background="Transparent"
+                                    CornerRadius="8,0,0,8" />
+                            <ContentPresenter x:Name="Hd"
+                                              Margin="14,13,14,13"
+                                              ContentSource="Header"
+                                              HorizontalAlignment="Left"
+                                              VerticalAlignment="Center"
+                                              RecognizesAccessKey="True" />
+                        </DockPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Root" Property="Background" Value="{DynamicResource Brush.ListRowHover}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+                            <Setter TargetName="Root" Property="Background" Value="{DynamicResource Brush.FieldBackground}" />
+                            <Setter TargetName="AccentBar" Property="Background" Value="{DynamicResource Brush.Accent}" />
+                            <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Prominent launch next to game title -->
+    <Style x:Key="Ui.Button.LaunchHero" TargetType="Button" BasedOn="{StaticResource Ui.Button.Primary}">
+        <Setter Property="Padding" Value="28,16" />
+        <Setter Property="MinHeight" Value="54" />
+        <Setter Property="MinWidth" Value="168" />
+        <Setter Property="FontSize" Value="15" />
+        <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
 
 </ResourceDictionary>

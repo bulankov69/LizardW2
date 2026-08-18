@@ -26,7 +26,12 @@ public sealed class GameDiscoveryService
         Parallel.ForEach(
             roots,
             new ParallelOptions { CancellationToken = cancellationToken },
-            root => { foreach (var c in ScanTree(root, cancellationToken)) bag.Add(c); });
+            root =>
+            {
+                var kind = ClassifyStorefrontRoot(root);
+                foreach (var c in ScanTree(root, kind, cancellationToken))
+                    bag.Add(c);
+            });
 
         return Deduplicate(bag);
     }
@@ -37,7 +42,7 @@ public sealed class GameDiscoveryService
             return Array.Empty<GameCandidate>();
 
         var bag = new ConcurrentBag<GameCandidate>();
-        foreach (var c in ScanTree(rootFolder, cancellationToken))
+        foreach (var c in ScanTree(rootFolder, GameSourceKind.CustomFolder, cancellationToken))
             bag.Add(c);
 
         return Deduplicate(bag);
@@ -57,12 +62,33 @@ public sealed class GameDiscoveryService
             .ToList();
     }
 
-    private static IEnumerable<GameCandidate> ScanTree(string root, CancellationToken cancellationToken)
+    private static GameSourceKind ClassifyStorefrontRoot(string rootPath)
+    {
+        if (string.IsNullOrEmpty(rootPath))
+            return GameSourceKind.Other;
+
+        var normalized = rootPath.Replace('\\', '/').TrimEnd('/');
+
+        if (normalized.Contains("/steamapps/common", StringComparison.OrdinalIgnoreCase))
+            return GameSourceKind.Steam;
+
+        if (normalized.Contains("/gog galaxy/games", StringComparison.OrdinalIgnoreCase))
+            return GameSourceKind.GogGalaxy;
+
+        if (normalized.Contains("/epic games/", StringComparison.OrdinalIgnoreCase) ||
+            normalized.EndsWith("/epic games", StringComparison.OrdinalIgnoreCase))
+            return GameSourceKind.EpicGames;
+
+        return GameSourceKind.Other;
+    }
+
+    private static IEnumerable<GameCandidate> ScanTree(string root, GameSourceKind sourceKind,
+        CancellationToken cancellationToken)
     {
         foreach (var gameRoot in EnumerateGameRoots(root, cancellationToken))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var c = TryBuildCandidate(gameRoot);
+            var c = TryBuildCandidate(gameRoot, sourceKind);
             if (c != null)
                 yield return c;
         }
@@ -111,7 +137,7 @@ public sealed class GameDiscoveryService
             .ToList();
     }
 
-    private static GameCandidate? TryBuildCandidate(string gameRoot)
+    private static GameCandidate? TryBuildCandidate(string gameRoot, GameSourceKind sourceKind)
     {
         var ga = Path.Combine(gameRoot, "GameAssembly.dll");
         if (!File.Exists(ga))
@@ -143,6 +169,7 @@ public sealed class GameDiscoveryService
 
         return new GameCandidate
         {
+            SourceKind = sourceKind,
             Title = title,
             GameRoot = gameRoot,
             ExePath = exePath,
