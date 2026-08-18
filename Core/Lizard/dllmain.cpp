@@ -33,6 +33,7 @@ struct FieldRuntimeOverride {
 static std::mutex s_fieldOverridesMutex;
 static std::vector<FieldRuntimeOverride> s_fieldOverrides;
 static uint32_t s_fieldOverridesGeneration = 0;
+static ULONGLONG s_fieldWriterStartedMs = 0;
 
 static void RebuildFieldOverrides(const std::vector<HookDefinition>& defs) {
     std::lock_guard<std::mutex> lock(s_fieldOverridesMutex);
@@ -417,15 +418,25 @@ static bool TryResolveIl2CppInstancePtrFromStaticSingleton(const HookDefinition&
 }
 
 static bool TryResolveMonoInstancePtrAuto(const HookDefinition& def, uintptr_t& outInstancePtr) {
-    // Avoid invoking Unity API (FindObjectOfType) from worker threads:
-    // this is unstable in some games when injected early.
-    return TryResolveMonoInstancePtrFromStaticSingleton(def, outInstancePtr);
+    if (LizardTryGetObservedInstanceForClass(def.namespaze.c_str(), def.class_name.c_str(), outInstancePtr))
+        return true;
+    if (TryResolveMonoInstancePtrFromStaticSingleton(def, outInstancePtr))
+        return true;
+    // Keep startup stable: object-scan is delayed to avoid early-injection crashes.
+    if (s_fieldWriterStartedMs != 0 && (GetTickCount64() - s_fieldWriterStartedMs) >= 15000)
+        return TryResolveMonoInstancePtrByObjectScan(def, outInstancePtr);
+    return false;
 }
 
 static bool TryResolveIl2CppInstancePtrAuto(const HookDefinition& def, uintptr_t& outInstancePtr) {
-    // Avoid invoking Unity API (FindObjectOfType) from worker threads:
-    // this is unstable in some games when injected early.
-    return TryResolveIl2CppInstancePtrFromStaticSingleton(def, outInstancePtr);
+    if (LizardTryGetObservedInstanceForClass(def.namespaze.c_str(), def.class_name.c_str(), outInstancePtr))
+        return true;
+    if (TryResolveIl2CppInstancePtrFromStaticSingleton(def, outInstancePtr))
+        return true;
+    // Keep startup stable: object-scan is delayed to avoid early-injection crashes.
+    if (s_fieldWriterStartedMs != 0 && (GetTickCount64() - s_fieldWriterStartedMs) >= 15000)
+        return TryResolveIl2CppInstancePtrByObjectScan(def, outInstancePtr);
+    return false;
 }
 
 struct Il2CppAutoResolveDiag {
@@ -612,6 +623,8 @@ static bool ApplyIl2CppFieldOverride(const FieldRuntimeOverride& ov) {
 }
 
 static DWORD WINAPI FieldOverrideThreadMain(LPVOID /*param*/) {
+    if (s_fieldWriterStartedMs == 0)
+        s_fieldWriterStartedMs = GetTickCount64();
     uint32_t seenGeneration = 0;
     std::unordered_set<std::string> onceApplied;
     std::unordered_map<std::string, ULONGLONG> lastAppliedMs;
