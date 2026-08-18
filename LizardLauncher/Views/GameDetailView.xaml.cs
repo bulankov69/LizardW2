@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Globalization;
@@ -25,6 +26,8 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
 
     private bool _suppressSignatureCombo;
 
+    private bool _suppressQuietLaunchPersist;
+
     public GameDetailView()
     {
         InitializeComponent();
@@ -47,6 +50,7 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
     {
         _game = game;
         ApplyUiStrings();
+        SyncQuietLaunchCheckFromSettings();
         RefreshSummaryFields();
         RefreshLogs();
         ReloadConfigFromDisk(silent: true);
@@ -70,6 +74,7 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         LaunchGameButton.Content = Ui.T("Btn.LaunchGame");
         CopyHooksCheck.Content = Ui.T("Chk.CopyHooks");
         RemoveHooksCheck.Content = Ui.T("Chk.RemoveHooks");
+        QuietLaunchCheck.Content = Ui.T("Chk.QuietLaunch");
         CopyPathButton.Content = Ui.T("Btn.CopyPath");
         CopyPathButton.ToolTip = Ui.T("Btn.CopyPath.Tooltip");
         SummaryPathLabel.Text = Ui.T("Details.Folder");
@@ -174,6 +179,26 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
             Install_Click(sender, e);
     }
 
+    private void SyncQuietLaunchCheckFromSettings()
+    {
+        _suppressQuietLaunchPersist = true;
+        try
+        {
+            QuietLaunchCheck.IsChecked = LauncherSettingsStorage.LoadQuietLaunch();
+        }
+        finally
+        {
+            _suppressQuietLaunchPersist = false;
+        }
+    }
+
+    private void QuietLaunchCheck_OnChanged(object sender, RoutedEventArgs e)
+    {
+        if (_suppressQuietLaunchPersist)
+            return;
+        LauncherSettingsStorage.SaveQuietLaunch(QuietLaunchCheck.IsChecked == true);
+    }
+
     private void Back_Click(object sender, RoutedEventArgs e) => Shell?.BackToList();
 
     private void CopyPath_Click(object sender, RoutedEventArgs e)
@@ -206,12 +231,31 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         try
         {
             var workDir = Path.GetDirectoryName(game.ExePath);
-            Process.Start(new ProcessStartInfo
+            var quiet = QuietLaunchCheck.IsChecked == true;
+            var psi = new ProcessStartInfo
             {
                 FileName = game.ExePath,
                 WorkingDirectory = string.IsNullOrEmpty(workDir) ? game.GameRoot : workDir,
-                UseShellExecute = true
-            });
+            };
+            if (quiet)
+            {
+                psi.UseShellExecute = false;
+                psi.CreateNoWindow = true;
+                foreach (DictionaryEntry entry in Environment.GetEnvironmentVariables())
+                {
+                    if (entry.Key is not string sk)
+                        continue;
+                    psi.Environment[sk] = entry.Value?.ToString() ?? "";
+                }
+
+                psi.Environment["LIZARD_QUIET_LAUNCH"] = "1";
+            }
+            else
+            {
+                psi.UseShellExecute = true;
+            }
+
+            Process.Start(psi);
         }
         catch (Exception ex)
         {

@@ -5,8 +5,10 @@
 
 #include <MinHook.h>
 #include <algorithm>
+#include <cctype>
 #include <conio.h>
 #include <cstdio>
+#include <cstring>
 #include <cwchar>
 #include <string>
 #include <unordered_map>
@@ -15,6 +17,19 @@
 #include <wincon.h>
 
 static GameRuntimeMode g_runtimeMode = GameRuntimeMode::Unknown;
+
+// Set by launcher via LIZARD_QUIET_LAUNCH=1 / true / yes (also works from Steam: cmd /c "set VAR=1 & %command%").
+static bool g_quietLaunch;
+
+static bool ReadQuietLaunchFromEnv() {
+    char buf[16]{};
+    DWORD n = GetEnvironmentVariableA("LIZARD_QUIET_LAUNCH", buf, (DWORD)sizeof(buf));
+    if (n == 0 || n >= sizeof(buf))
+        return false;
+    for (char* p = buf; *p; ++p)
+        *p = (char)std::tolower(static_cast<unsigned char>(*p));
+    return std::strcmp(buf, "1") == 0 || std::strcmp(buf, "true") == 0 || std::strcmp(buf, "yes") == 0;
+}
 
 WORD g_colorOk = FOREGROUND_GREEN | FOREGROUND_INTENSITY;
 WORD g_colorWarn = FOREGROUND_RED | FOREGROUND_GREEN | FOREGROUND_INTENSITY;
@@ -86,6 +101,10 @@ static void PrintBannerLogo() {
 }
 
 static void PrintBanner() {
+    if (g_quietLaunch) {
+        LizardSessionLogf(g_colorOk, "=== LizardW2Hack === (quiet launch)\n");
+        return;
+    }
     PrintBannerLogo();
     LizardLogf(g_colorOk, "=== LizardW2Hack ===\n");
     LizardLogf(g_colorInfo, "Author: PotJoke\n");
@@ -94,7 +113,8 @@ static void PrintBanner() {
 
 static void Init() {
     MH_STATUS mh = MH_Initialize();
-    CreateConsole();
+    if (!g_quietLaunch)
+        CreateConsole();
     if (mh != MH_OK && mh != MH_ERROR_ALREADY_INITIALIZED) {
         LizardSessionLogf(g_colorError, "[Hook] MH_Initialize failed: %d\n", (int)mh);
     }
@@ -378,10 +398,12 @@ bool __stdcall isEnoughMoney(DWORD* __this, DWORD* price, DWORD* showAlert, DWOR
 }
 
 static DWORD WINAPI ThreadMain(LPVOID /*param*/) {
+    g_quietLaunch = ReadQuietLaunchFromEnv();
     Init();
     PrintBanner();
     LizardSessionLogf(g_colorInfo, "Ready to serve master!\n");
-    LizardSessionLogf(g_colorWarn, "Please do NOT close console\n");
+    if (!g_quietLaunch)
+        LizardSessionLogf(g_colorWarn, "Please do NOT close console\n");
     for (int i = 0; i < 120 && g_runtimeMode == GameRuntimeMode::Unknown; ++i) {
         g_runtimeMode = DetectGameRuntimeMode();
         if (g_runtimeMode != GameRuntimeMode::Unknown) break;
@@ -494,6 +516,12 @@ static DWORD WINAPI ThreadMain(LPVOID /*param*/) {
         }
     }
     size_t menuCount = (defs.size() < (size_t)kMaxHookSlots) ? defs.size() : (size_t)kMaxHookSlots;
+
+    if (g_quietLaunch) {
+        LizardSessionLogf(g_colorInfo,
+            "[Quiet] Console UI skipped (set by LIZARD_QUIET_LAUNCH). Hooks active — see LizardSession.log.\n");
+        return 0;
+    }
 
     Sleep(2000);
 

@@ -66,28 +66,37 @@
                     </Border>
                 </WrapPanel>
 
-                <UniformGrid Grid.Row="3"
-                             Margin="0,16,0,0"
-                             Columns="2"
-                             Rows="1">
-                    <Button x:Name="LaunchGameButton"
-                            Margin="0,0,8,12"
-                            MinWidth="0"
-                            HorizontalAlignment="Stretch"
-                            VerticalAlignment="Bottom"
-                            Click="LaunchGame_Click"
-                            Style="{StaticResource Ui.Button.LaunchHero}" />
+                <Grid Grid.Row="3"
+                      Margin="0,16,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0"
+                                Margin="0,0,8,12">
+                        <Button x:Name="LaunchGameButton"
+                                MinWidth="0"
+                                HorizontalAlignment="Stretch"
+                                Click="LaunchGame_Click"
+                                Style="{StaticResource Ui.Button.LaunchHero}" />
+                        <CheckBox x:Name="QuietLaunchCheck"
+                                  Style="{StaticResource Ui.CheckBox}"
+                                  Margin="0,10,0,0"
+                                  Checked="QuietLaunchCheck_OnChanged"
+                                  Unchecked="QuietLaunchCheck_OnChanged" />
+                    </StackPanel>
                     <Button x:Name="HeroModButton"
+                            Grid.Column="1"
                             Margin="8,0,0,12"
                             MinWidth="0"
                             HorizontalAlignment="Stretch"
-                            VerticalAlignment="Bottom"
+                            VerticalAlignment="Top"
                             MinHeight="54"
                             Padding="22,14"
                             FontSize="15"
                             FontWeight="SemiBold"
                             Click="HeroModButton_Click" />
-                </UniformGrid>
+                </Grid>
             </Grid>
         </Border>
 

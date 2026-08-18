@@ -270,6 +270,10 @@ public static class Ui
             "Also delete LizardHooks.txt when uninstalling",
             "При удалении также стереть LizardHooks.txt"),
 
+        ["Chk.QuietLaunch"] = (
+            "Quiet launch",
+            "Тихий запуск"),
+
         ["Lang.Label"] = (
             "Language:",
             "Язык:"),
