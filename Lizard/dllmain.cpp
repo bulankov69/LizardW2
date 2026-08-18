@@ -403,7 +403,7 @@ static DWORD WINAPI ThreadMain(LPVOID /*param*/) {
     std::vector<HookDefinition> defs;
     std::wstring cfgPath;
     for (int i = 0; i < kMaxHookSlots; ++i) g_hook_originals[i] = nullptr;
-    auto rehookFromCurrentDefs = [&]() {
+    auto rehookFromCurrentDefs = [&]() -> int {
         MH_DisableHook(MH_ALL_HOOKS);
         std::vector<uintptr_t> targets(g_hookedTargets.begin(), g_hookedTargets.end());
         for (uintptr_t targetAddr : targets) {
@@ -412,6 +412,7 @@ static DWORD WINAPI ThreadMain(LPVOID /*param*/) {
         g_hookedTargets.clear();
         for (int i = 0; i < kMaxHookSlots; ++i) g_hook_originals[i] = nullptr;
 
+        int unresolved = 0;
         for (size_t i = 0; i < defs.size() && i < (size_t)kMaxHookSlots; ++i) {
             const HookDefinition& d = defs[i];
             uintptr_t methodAddr = 0;
@@ -422,16 +423,19 @@ static DWORD WINAPI ThreadMain(LPVOID /*param*/) {
                     d.namespaze.c_str(), d.class_name.c_str(), d.method_name.c_str(), d.param_count);
                 if (!mi.found || mi.address == 0) {
                     LizardSessionLogf(g_colorError, "[MonoHook] %s -> not found\n", d.full_name.c_str());
+                    unresolved++;
                     continue;
                 }
                 if (!mi.returnsBool) {
                     LizardSessionLogf(g_colorWarn, "[MonoHook] %s skipped: return type is not bool.\n", d.full_name.c_str());
+                    unresolved++;
                     continue;
                 }
                 int totalArgs = (mi.isStatic ? 0 : 1) + mi.managedParamCount;
                 det = GetMonoDetourForTotalArgs(totalArgs, (int)i);
                 if (!det) {
                     LizardSessionLogf(g_colorWarn, "[MonoHook] %s skipped: unsupported arg shape (total native args=%d).\n", d.full_name.c_str(), totalArgs);
+                    unresolved++;
                     continue;
                 }
                 methodAddr = mi.address;
@@ -443,12 +447,19 @@ static DWORD WINAPI ThreadMain(LPVOID /*param*/) {
                     d.namespaze.c_str(), d.class_name.c_str(), d.method_name.c_str(), d.param_count);
                 LizardSessionLogf(methodAddr == 0 ? g_colorError : g_colorOffset, "[Resolver] %s -> 0x%p\n", d.full_name.c_str(), (void*)methodAddr);
                 det = GetDetourForSignature(d.signature, (int)i);
+                if (methodAddr == 0 || det == nullptr) {
+                    unresolved++;
+                    continue;
+                }
             }
 
-            CreateHookWithResolvedOffset(d.full_name.c_str(), methodAddr, det, &g_hook_originals[(int)i]);
+            if (!CreateHookWithResolvedOffset(d.full_name.c_str(), methodAddr, det, &g_hook_originals[(int)i])) {
+                unresolved++;
+            }
         }
 
         MH_EnableHook(MH_ALL_HOOKS);
+        return unresolved;
     };
 
     if (!LoadGameHookDefinitions(defs, cfgPath)) {
@@ -463,7 +474,15 @@ static DWORD WINAPI ThreadMain(LPVOID /*param*/) {
             g_hook_slots[(int)i].log_line = d.log_line;
             g_hook_slots[(int)i].return_bool = d.return_bool;
         }
-        rehookFromCurrentDefs();
+        int unresolved = rehookFromCurrentDefs();
+        // Auto-start fix: many games load GameAssembly/metadata slightly later.
+        for (int attempt = 0; unresolved > 0 && attempt < 40; ++attempt) {
+            Sleep(500);
+            unresolved = rehookFromCurrentDefs();
+        }
+        if (unresolved > 0) {
+            LizardSessionLogf(g_colorWarn, "[Hooks] Startup finished with %d unresolved hook(s). Press R later to retry.\n", unresolved);
+        }
     }
     size_t menuCount = (defs.size() < (size_t)kMaxHookSlots) ? defs.size() : (size_t)kMaxHookSlots;
 

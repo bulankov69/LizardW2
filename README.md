@@ -145,13 +145,15 @@ Player$$isSceneOpened(DWORD* __this, DWORD* novelId, DWORD* scenario, DWORD* met
 
 ## Сборка
 
-Вся сборка — скриптом **`build.ps1`**: native DLL, Doorstop bootstrap, копирование в **`.\Release`**, подстановка `coreclr_path` / `corlib_dir` в `doorstop_config.ini`.
+Вся сборка — скриптом **`build.ps1`**: native DLL под нужную разрядность, Doorstop bootstrap (AnyCPU), копирование в **`.\Release\x64`** и/или **`.\Release\x86`**, подстановка `coreclr_path` / `corlib_dir` в каждый `doorstop_config.ini`.
+
+По умолчанию собираются **обе** разрядности (`-Platform Both`). Для **64-bit** игр берите содержимое **`Release\x64`**, для **32-bit** — **`Release\x86`** (разрядность `Lizard.dll`, `winhttp.dll` и процесса игры должны совпадать).
 
 ### Зависимости
 
 - Visual Studio (MSBuild)
 - Git
-- vcpkg с пакетом **minhook** (статическая линковка x64)
+- vcpkg с пакетом **minhook** для **x64** и **x86** (статическая линковка)
 
 ### Установка зависимостей
 
@@ -164,11 +166,16 @@ Player$$isSceneOpened(DWORD* __this, DWORD* novelId, DWORD* scenario, DWORD* met
    .\vcpkg integrate install
    ```
 
-2. Установите minhook:
+2. Установите minhook для обеих платформ:
 
    ```text
-   .\vcpkg install minhook:x64-windows-static
+   .\vcpkg install minhook:x64-windows-static minhook:x86-windows-static
    ```
+
+### Прокси Doorstop (`winhttp.dll`)
+
+- **x64:** файл `res\winhttp_x64.dll` или, если его нет, **`res\winhttp.dll`** (как раньше).
+- **x86:** положите **`res\winhttp_x86.dll`** — x86-сборку `winhttp.dll` из [Unity Doorstop](https://github.com/NeighTools/UnityDoorstop) (ветка под Il2Cpp x86), переименовав при необходимости.
 
 ### Запуск сборки
 
@@ -176,34 +183,43 @@ Player$$isSceneOpened(DWORD* __this, DWORD* novelId, DWORD* scenario, DWORD* met
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-С параметрами:
+Только одна платформа:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\build.ps1 -Configuration Release -Platform x64
+powershell -ExecutionPolicy Bypass -File .\build.ps1 -Configuration Release -Platform x86
 ```
 
-Явные пути CoreCLR (если не нужен авто-поиск .NET 6):
+Явные пути CoreCLR для **x64** (если не нужен авто-поиск под `Program Files\dotnet`):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\build.ps1 `
+  -Platform x64 `
   -CoreClrPath "C:\Program Files\dotnet\shared\Microsoft.NETCore.App\6.0.xx\coreclr.dll" `
   -CorlibDir "C:\Program Files\dotnet\shared\Microsoft.NETCore.App\6.0.xx"
 ```
 
-После сборки в **`.\Release`**:
+Для **x86** (авто-поиск под `Program Files (x86)\dotnet`; нужен установленный **x86** runtime .NET 6+):
 
-- `Lizard.dll`
-- `Doorstop.dll`
-- `doorstop_config.ini`
-- `winhttp.dll` (из `res\winhttp.dll`)
+```powershell
+powershell -ExecutionPolicy Bypass -File .\build.ps1 `
+  -Platform x86 `
+  -CoreClrPathX86 "C:\Program Files (x86)\dotnet\shared\Microsoft.NETCore.App\6.0.xx\coreclr.dll" `
+  -CorlibDirX86 "C:\Program Files (x86)\dotnet\shared\Microsoft.NETCore.App\6.0.xx"
+```
 
-Секция **`[Il2Cpp]`** в `.\Release\doorstop_config.ini` заполняется скриптом (`coreclr_path`, `corlib_dir`).
+После сборки:
+
+- **`.\Release\x64`** — `Lizard.dll`, `Doorstop.dll`, `doorstop_config.ini`, `winhttp.dll`
+- **`.\Release\x86`** — то же для 32-bit игр
+
+Секция **`[Il2Cpp]`** в каждом каталоге заполняется скриптом: для x64 — под x64 CoreCLR, для x86 — под x86 CoreCLR.
 
 Если MSBuild не в PATH, используйте **Developer PowerShell for Visual Studio** или укажите полный путь к `MSBuild.exe`.
 
 ## Использование
 
-1. Скопируйте в **корень игры** (рядом с исполняемым файлом) содержимое **`.\Release`**:
+1. Скопируйте в **корень игры** (рядом с исполняемым файлом) содержимое **`.\Release\x64`** или **`.\Release\x86`** в зависимости от разрядности игры:
 
    - `winhttp.dll`
    - `doorstop_config.ini`
@@ -217,6 +233,8 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1 `
 ### Mono (ручной инжект)
 
 Для Mono-игр `Lizard.dll` пока инжектируется вручную внешним инжектором. После инжекта функциональность проекта соответствует Il2CPP-режиму (конфиг, меню, runtime-хуки и Explorer-поиск).
+
+Если в части игр автостарт через Doorstop не срабатывает (не появляется консоль), проверьте файл `LizardBootstrap.log` рядом с `Doorstop.dll`/игровым `.exe`: bootstrap пишет туда попытки загрузки `Lizard.dll` и Win32-коды ошибок.
 
 ## Пример `doorstop_config.ini`
 

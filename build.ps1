@@ -2,11 +2,17 @@ param(
     [ValidateSet("Debug", "Release")]
     [string]$Configuration = "Release",
 
-    [ValidateSet("x64", "x86")]
-    [string]$Platform = "x64",
+    # x86 = 32-bit game (Win32 in VC++); Both = Release\x64 and Release\x86
+    [ValidateSet("x64", "x86", "Both")]
+    [string]$Platform = "Both",
 
+    # Optional overrides for x64 Il2Cpp Doorstop (when empty, auto-detect under Program Files\dotnet)
     [string]$CoreClrPath = "",
-    [string]$CorlibDir = ""
+    [string]$CorlibDir = "",
+
+    # Optional overrides for x86 Il2Cpp Doorstop (when empty, auto-detect under Program Files (x86)\dotnet)
+    [string]$CoreClrPathX86 = "",
+    [string]$CorlibDirX86 = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -31,30 +37,85 @@ function Resolve-MSBuild {
     throw "MSBuild not found. Run in Developer PowerShell for VS or install Visual Studio Build Tools."
 }
 
-function Resolve-CoreClr {
-    $runtimeRoot = Join-Path $env:ProgramFiles "dotnet\shared\Microsoft.NETCore.App"
-    if (-not (Test-Path $runtimeRoot)) {
-        throw "Cannot auto-detect CoreCLR: .NET runtime folder not found: $runtimeRoot"
+function Resolve-CoreClrUnderRoot {
+    param(
+        [Parameter(Mandatory)][string]$RuntimeRoot
+    )
+
+    if (-not (Test-Path $RuntimeRoot)) {
+        return $null
     }
 
-    $runtimeDirs = Get-ChildItem -Path $runtimeRoot -Directory | Where-Object {
+    $runtimeDirs = Get-ChildItem -Path $RuntimeRoot -Directory -ErrorAction SilentlyContinue | Where-Object {
         $_.Name -like "6.*"
     } | Sort-Object { [version]$_.Name } -Descending
 
     if (-not $runtimeDirs -or $runtimeDirs.Count -eq 0) {
-        throw "Cannot auto-detect CoreCLR: no Microsoft.NETCore.App 6.x runtime installed."
+        return $null
     }
 
     $selectedDir = $runtimeDirs[0].FullName
     $selectedCoreClr = Join-Path $selectedDir "coreclr.dll"
     if (-not (Test-Path $selectedCoreClr)) {
-        throw "Cannot auto-detect CoreCLR: coreclr.dll not found in $selectedDir"
+        return $null
     }
 
     return @{
         CoreClrPath = $selectedCoreClr
         CorlibDir   = $selectedDir
     }
+}
+
+function Resolve-CoreClr64 {
+    param(
+        [string]$OverridePath,
+        [string]$OverrideDir
+    )
+
+    if (-not [string]::IsNullOrWhiteSpace($OverridePath) -and -not [string]::IsNullOrWhiteSpace($OverrideDir)) {
+        return @{
+            CoreClrPath = $OverridePath
+            CorlibDir   = $OverrideDir
+        }
+    }
+
+    $runtimeRoot = Join-Path $env:ProgramFiles "dotnet\shared\Microsoft.NETCore.App"
+    $r = Resolve-CoreClrUnderRoot -RuntimeRoot $runtimeRoot
+    if (-not $r) {
+        throw "Cannot auto-detect x64 CoreCLR: install .NET 6+ runtime (x64) or pass -CoreClrPath and -CorlibDir."
+    }
+    return $r
+}
+
+function Resolve-CoreClr86 {
+    param(
+        [string]$OverridePath,
+        [string]$OverrideDir
+    )
+
+    if (-not [string]::IsNullOrWhiteSpace($OverridePath) -and -not [string]::IsNullOrWhiteSpace($OverrideDir)) {
+        return @{
+            CoreClrPath = $OverridePath
+            CorlibDir   = $OverrideDir
+        }
+    }
+
+    $pf86 = ${env:ProgramFiles(x86)}
+    if ([string]::IsNullOrWhiteSpace($pf86)) {
+        throw "Cannot auto-detect x86 CoreCLR: %ProgramFiles(x86)% is unset."
+    }
+
+    $runtimeRoot = Join-Path $pf86 "dotnet\shared\Microsoft.NETCore.App"
+    $r = Resolve-CoreClrUnderRoot -RuntimeRoot $runtimeRoot
+    if (-not $r) {
+        throw @"
+Cannot auto-detect x86 CoreCLR under:
+  $runtimeRoot
+
+Install the x86 .NET 6 runtime (Windows Desktop or ASP.NET bundle includes it), or pass -CoreClrPathX86 and -CorlibDirX86.
+"@
+    }
+    return $r
 }
 
 function Update-Il2CppConfig {
@@ -70,11 +131,74 @@ function Update-Il2CppConfig {
     Set-Content -Path $ConfigPath -Value $content -Encoding UTF8
 }
 
+function Resolve-WinHttpPath {
+    param(
+        [Parameter(Mandatory)][ValidateSet("x64", "x86")][string]$Arch,
+        [string]$Root
+    )
+
+    if ($Arch -eq "x64") {
+        $primary = Join-Path $Root "res\winhttp_x64.dll"
+        $fallback = Join-Path $Root "res\winhttp.dll"
+        if (Test-Path $primary) { return $primary }
+        if (Test-Path $fallback) { return $fallback }
+        throw "x64 Doorstop proxy not found. Add res\winhttp_x64.dll or res\winhttp.dll (see Unity Doorstop releases)."
+    }
+
+    $x86path = Join-Path $Root "res\winhttp_x86.dll"
+    if (-not (Test-Path $x86path)) {
+        throw @"
+x86 Doorstop proxy not found: $x86path
+
+Download the x86 winhttp.dll from Unity Doorstop for Il2Cpp and save it as res\winhttp_x86.dll
+"@
+    }
+    return $x86path
+}
+
+function Invoke-LizardPlatformArtifacts {
+    param(
+        [Parameter(Mandatory)][ValidateSet("x64", "x86")][string]$SolutionPlatform,
+        [Parameter(Mandatory)][string]$NativeIntermediateFolder,
+        [Parameter(Mandatory)][string]$OutReleaseDir,
+        [Parameter(Mandatory)][string]$Root,
+        [Parameter(Mandatory)][string]$Configuration,
+        [Parameter(Mandatory)][string]$SlPath,
+        [Parameter(Mandatory)][string]$MsbuildExe,
+        [Parameter(Mandatory)][hashtable]$CoreClrInfo,
+        [Parameter(Mandatory)][string]$ManagedDll,
+        [Parameter(Mandatory)][string]$DoorstopCfgTemplate,
+        [Parameter(Mandatory)][string]$WinHttpSrc
+    )
+
+    Write-Host "==> Building Lizard (native) [$Configuration|$SolutionPlatform]"
+    & $MsbuildExe $SlPath /t:Lizard /p:Configuration=$Configuration /p:Platform=$SolutionPlatform
+    if ($LASTEXITCODE -ne 0) {
+        throw "Lizard build failed ($SolutionPlatform) with exit code $LASTEXITCODE"
+    }
+
+    $nativeDll = Join-Path $Root "$NativeIntermediateFolder\$Configuration\Lizard.dll"
+    if (-not (Test-Path $nativeDll)) {
+        throw "Native output not found: $nativeDll"
+    }
+
+    New-Item -ItemType Directory -Path $OutReleaseDir -Force | Out-Null
+    Copy-Item $nativeDll -Destination (Join-Path $OutReleaseDir "Lizard.dll") -Force
+    Copy-Item $ManagedDll -Destination (Join-Path $OutReleaseDir "Doorstop.dll") -Force
+    Copy-Item $DoorstopCfgTemplate -Destination (Join-Path $OutReleaseDir "doorstop_config.ini") -Force
+
+    Copy-Item $WinHttpSrc -Destination (Join-Path $OutReleaseDir "winhttp.dll") -Force
+    Write-Host "==> Copied winhttp.dll from: $WinHttpSrc"
+
+    $releaseCfg = Join-Path $OutReleaseDir "doorstop_config.ini"
+    Update-Il2CppConfig -ConfigPath $releaseCfg -NewCoreClrPath $CoreClrInfo.CoreClrPath -NewCorlibDir $CoreClrInfo.CorlibDir
+    Write-Host "==> Updated [Il2Cpp] coreclr_path / corlib_dir for ${SolutionPlatform}: $($CoreClrInfo.CoreClrPath)"
+}
+
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $slnPath = Join-Path $root "Lizard.sln"
 $bootstrapProj = Join-Path $root "DoorstopBootstrap\DoorstopBootstrap.csproj"
-$releaseDir = Join-Path $root "Release"
-$resWinHttp = Join-Path $root "res\winhttp.dll"
+$doorstopCfg = Join-Path $root "DoorstopBootstrap\doorstop_config.ini"
 
 if (-not (Test-Path $slnPath)) {
     throw "Solution not found: $slnPath"
@@ -82,57 +206,66 @@ if (-not (Test-Path $slnPath)) {
 if (-not (Test-Path $bootstrapProj)) {
     throw "Bootstrap project not found: $bootstrapProj"
 }
+if (-not (Test-Path $doorstopCfg)) {
+    throw "Doorstop config not found: $doorstopCfg"
+}
 
 $msbuild = Resolve-MSBuild
 
-Write-Host "==> Building Lizard (native) [$Configuration|$Platform]"
-& $msbuild $slnPath /t:Lizard /p:Configuration=$Configuration /p:Platform=$Platform
-if ($LASTEXITCODE -ne 0) {
-    throw "Lizard build failed with exit code $LASTEXITCODE"
-}
-
-Write-Host "==> Building DoorstopBootstrap (managed) [$Configuration]"
+Write-Host "==> Building DoorstopBootstrap (managed, AnyCPU) [$Configuration]"
 dotnet build $bootstrapProj -c $Configuration
 if ($LASTEXITCODE -ne 0) {
     throw "DoorstopBootstrap build failed with exit code $LASTEXITCODE"
 }
 
-Write-Host "==> Preparing root Release directory"
-New-Item -ItemType Directory -Path $releaseDir -Force | Out-Null
-
-$nativeDll = Join-Path $root "$Platform\$Configuration\Lizard.dll"
 $managedDll = Join-Path $root "DoorstopBootstrap\bin\$Configuration\net6.0\Doorstop.dll"
-$doorstopCfg = Join-Path $root "DoorstopBootstrap\doorstop_config.ini"
-
-if (-not (Test-Path $nativeDll)) {
-    throw "Native output not found: $nativeDll"
-}
 if (-not (Test-Path $managedDll)) {
     throw "Managed output not found: $managedDll"
 }
-if (-not (Test-Path $doorstopCfg)) {
-    throw "Doorstop config not found: $doorstopCfg"
+
+$targets = @()
+switch ($Platform) {
+    "x64" { $targets = @("x64") }
+    "x86" { $targets = @("x86") }
+    "Both" { $targets = @("x64", "x86") }
 }
 
-Copy-Item $nativeDll -Destination (Join-Path $releaseDir "Lizard.dll") -Force
-Copy-Item $managedDll -Destination (Join-Path $releaseDir "Doorstop.dll") -Force
-Copy-Item $doorstopCfg -Destination (Join-Path $releaseDir "doorstop_config.ini") -Force
-
-if (-not (Test-Path $resWinHttp)) {
-    throw "winhttp.dll not found: $resWinHttp"
+foreach ($t in $targets) {
+    if ($t -eq "x64") {
+        $core = Resolve-CoreClr64 -OverridePath $CoreClrPath -OverrideDir $CorlibDir
+        $wh = Resolve-WinHttpPath -Arch "x64" -Root $root
+        $outDir = Join-Path $root "Release\x64"
+        Invoke-LizardPlatformArtifacts `
+            -SolutionPlatform "x64" `
+            -NativeIntermediateFolder "x64" `
+            -OutReleaseDir $outDir `
+            -Root $root `
+            -Configuration $Configuration `
+            -SlPath $slnPath `
+            -MsbuildExe $msbuild `
+            -CoreClrInfo $core `
+            -ManagedDll $managedDll `
+            -DoorstopCfgTemplate $doorstopCfg `
+            -WinHttpSrc $wh
+        Write-Host "==> x64 artifacts: $outDir"
+    } else {
+        $core86 = Resolve-CoreClr86 -OverridePath $CoreClrPathX86 -OverrideDir $CorlibDirX86
+        $wh86 = Resolve-WinHttpPath -Arch "x86" -Root $root
+        $outDir86 = Join-Path $root "Release\x86"
+        Invoke-LizardPlatformArtifacts `
+            -SolutionPlatform "x86" `
+            -NativeIntermediateFolder "Win32" `
+            -OutReleaseDir $outDir86 `
+            -Root $root `
+            -Configuration $Configuration `
+            -SlPath $slnPath `
+            -MsbuildExe $msbuild `
+            -CoreClrInfo $core86 `
+            -ManagedDll $managedDll `
+            -DoorstopCfgTemplate $doorstopCfg `
+            -WinHttpSrc $wh86
+        Write-Host "==> x86 artifacts: $outDir86"
+    }
 }
-Copy-Item $resWinHttp -Destination (Join-Path $releaseDir "winhttp.dll") -Force
-Write-Host "==> Copied winhttp.dll from: $resWinHttp"
 
-$releaseCfg = Join-Path $releaseDir "doorstop_config.ini"
-if ([string]::IsNullOrWhiteSpace($CoreClrPath) -or [string]::IsNullOrWhiteSpace($CorlibDir)) {
-    $detected = Resolve-CoreClr
-    $CoreClrPath = $detected.CoreClrPath
-    $CorlibDir = $detected.CorlibDir
-    Write-Host "==> Auto-detected CoreCLR: $CoreClrPath"
-}
-
-Update-Il2CppConfig -ConfigPath $releaseCfg -NewCoreClrPath $CoreClrPath -NewCorlibDir $CorlibDir
-Write-Host "==> Updated [Il2Cpp] config in: $releaseCfg"
-
-Write-Host "==> Build completed successfully. Artifacts are in: $releaseDir"
+Write-Host "==> Build completed successfully."

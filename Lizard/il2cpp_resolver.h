@@ -15,6 +15,8 @@
 static std::string g_globalMetadataPath = "";
 static std::string g_gameAssemblyPath = "";
 static uintptr_t g_methodPointersRva = 0x0;
+// After one failed methodPointers auto-detect, skip repeating the scan (Explorer hits many methods).
+static bool g_methodPointersAutoDetectFailed = false;
 static bool g_pathsResolved = false;
 
 typedef void* (*il2cpp_domain_get_t)();
@@ -1415,6 +1417,10 @@ static bool ResolvePathsRelativeToGameAssembly() {
         return false;
     }
 
+    if (!g_gameAssemblyPath.empty() && g_gameAssemblyPath != assemblyPath) {
+        g_methodPointersRva = 0;
+        g_methodPointersAutoDetectFailed = false;
+    }
     g_gameAssemblyPath = assemblyPath;
     std::string assemblyDir = GetFileDirectory(assemblyPath);
     std::string exePath = GetModuleFilePath(GetModuleHandleA(NULL));
@@ -1784,7 +1790,10 @@ static bool AutoDetectMethodPointersRva(
     }
 
     if (methodIndices.size() < 3) {
-        LizardResolverLogf("[Resolver:file] Auto-detect skipped: not enough metadata anchors.\n");
+        // Some games don't contain our known anchors; runtime API fallback can still resolve methods.
+        if (logOutcome) {
+            LizardResolverLogf("[Resolver:file] Auto-detect skipped: not enough metadata anchors. Runtime fallback will be used.\n");
+        }
         return false;
     }
 
@@ -1872,6 +1881,63 @@ static bool ResolveIl2CppApi(
         classGetMethods && methodGetName && methodGetParamCount && methodGetPointer;
 }
 
+static uintptr_t ResolveMethodOffsetFromRuntimeApi(
+    HMODULE gameAssembly,
+    const char* namespaze,
+    const char* className,
+    const char* methodName,
+    int paramCount
+) {
+    il2cpp_domain_get_t domainGet = nullptr;
+    il2cpp_domain_get_assemblies_t domainGetAssemblies = nullptr;
+    il2cpp_assembly_get_image_t assemblyGetImage = nullptr;
+    il2cpp_class_from_name_t classFromName = nullptr;
+    il2cpp_class_get_methods_t classGetMethods = nullptr;
+    il2cpp_method_get_name_t methodGetName = nullptr;
+    il2cpp_method_get_param_count_t methodGetParamCount = nullptr;
+    il2cpp_method_get_pointer_t methodGetPointer = nullptr;
+
+    if (!ResolveIl2CppApi(
+        gameAssembly,
+        domainGet,
+        domainGetAssemblies,
+        assemblyGetImage,
+        classFromName,
+        classGetMethods,
+        methodGetName,
+        methodGetParamCount,
+        methodGetPointer
+    )) {
+        return 0;
+    }
+
+    void* domain = domainGet();
+    if (!domain) return 0;
+
+    const void** assemblies = nullptr;
+    size_t assemblyCount = 0;
+    domainGetAssemblies(domain, &assemblies, &assemblyCount);
+
+    for (size_t i = 0; i < assemblyCount; ++i) {
+        void* image = assemblyGetImage(assemblies[i]);
+        if (!image) continue;
+        void* klass = classFromName(image, namespaze, className);
+        if (!klass) continue;
+
+        void* iter = nullptr;
+        while (void* method = classGetMethods(klass, &iter)) {
+            const char* currentName = methodGetName(method);
+            if (!currentName || strcmp(currentName, methodName) != 0) continue;
+            uint32_t currentParamCount = methodGetParamCount(method);
+            if (paramCount >= 0 && currentParamCount != (uint32_t)paramCount) continue;
+            void* methodPtr = methodGetPointer(method);
+            if (!methodPtr) continue;
+            return (uintptr_t)methodPtr - (uintptr_t)gameAssembly;
+        }
+    }
+    return 0;
+}
+
 static uintptr_t ResolveMethodDefIndexToRvaFromLoaded(
     const std::vector<uint8_t>& metadataBytes,
     const Il2CppGlobalMetadataHeader& header,
@@ -1925,13 +1991,17 @@ static uintptr_t ResolveMethodDefIndexToRvaFromLoaded(
     }
 
     if (g_methodPointersRva == 0) {
+        if (g_methodPointersAutoDetectFailed) {
+            return 0;
+        }
         uintptr_t autoRva = 0;
         if (AutoDetectMethodPointersRva(metadataBytes, gameAssemblyBytes, autoRva, verboseLog)) {
             g_methodPointersRva = autoRva;
-        }
-        else {
-            if (verboseLog)
+        } else {
+            g_methodPointersAutoDetectFailed = true;
+            if (verboseLog) {
                 LizardResolverLogf("[Resolver:file] g_methodPointersRva is not set and auto-detect failed.\n");
+            }
             return 0;
         }
     }
@@ -2021,64 +2091,9 @@ static uintptr_t FindMethodOffsetByClassAndMethod(
     }
 
     HMODULE gameAssembly = GetModuleHandleA("GameAssembly.dll");
-
-    il2cpp_domain_get_t domainGet = nullptr;
-    il2cpp_domain_get_assemblies_t domainGetAssemblies = nullptr;
-    il2cpp_assembly_get_image_t assemblyGetImage = nullptr;
-    il2cpp_class_from_name_t classFromName = nullptr;
-    il2cpp_class_get_methods_t classGetMethods = nullptr;
-    il2cpp_method_get_name_t methodGetName = nullptr;
-    il2cpp_method_get_param_count_t methodGetParamCount = nullptr;
-    il2cpp_method_get_pointer_t methodGetPointer = nullptr;
-
-    if (ResolveIl2CppApi(
-        gameAssembly,
-        domainGet,
-        domainGetAssemblies,
-        assemblyGetImage,
-        classFromName,
-        classGetMethods,
-        methodGetName,
-        methodGetParamCount,
-        methodGetPointer
-    )) {
-        void* domain = domainGet();
-        if (!domain) {
-            LizardResolverLogf("[Resolver] il2cpp_domain_get returned null.\n");
-            return 0;
-        }
-
-        const void** assemblies = nullptr;
-        size_t assemblyCount = 0;
-        domainGetAssemblies(domain, &assemblies, &assemblyCount);
-
-        for (size_t i = 0; i < assemblyCount; ++i) {
-            void* image = assemblyGetImage(assemblies[i]);
-            if (!image) continue;
-
-            void* klass = classFromName(image, namespaze, className);
-            if (!klass) continue;
-
-            void* iter = nullptr;
-            while (void* method = classGetMethods(klass, &iter)) {
-                const char* currentName = methodGetName(method);
-                if (!currentName || strcmp(currentName, methodName) != 0) continue;
-
-                uint32_t currentParamCount = methodGetParamCount(method);
-                if (paramCount >= 0 && currentParamCount != (uint32_t)paramCount) continue;
-
-                void* methodPtr = methodGetPointer(method);
-                if (!methodPtr) continue;
-
-                return (uintptr_t)methodPtr - (uintptr_t)gameAssembly;
-            }
-        }
-
-        LizardResolverLogf("[Resolver] Runtime API did not find: %s.%s::%s\n", namespaze, className, methodName);
-        return 0;
-    }
-
-    LizardResolverLogf("[Resolver] IL2CPP exports unavailable after RVA attempt.\n");
+    uintptr_t runtimeResolved = ResolveMethodOffsetFromRuntimeApi(gameAssembly, namespaze, className, methodName, paramCount);
+    if (runtimeResolved != 0) return runtimeResolved;
+    LizardResolverLogf("[Resolver] Runtime API did not find: %s.%s::%s\n", namespaze, className, methodName);
     return 0;
 }
 
@@ -2201,6 +2216,17 @@ inline bool SearchMetadataMethodsForExplorer(
                     cn,
                     mn,
                     false
+                );
+            }
+            if (rva == 0) {
+                // Fallback for titles where methodPointers table auto-detect has no anchors.
+                int paramCount = (int)MethodDefParamCount(m, version);
+                rva = ResolveMethodOffsetFromRuntimeApi(
+                    GetModuleHandleA("GameAssembly.dll"),
+                    ns,
+                    cn,
+                    mn,
+                    paramCount
                 );
             }
         }

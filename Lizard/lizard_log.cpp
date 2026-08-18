@@ -1,3 +1,4 @@
+#include "pch.h"
 #include "lizard_log.h"
 
 #include <cstdio>
