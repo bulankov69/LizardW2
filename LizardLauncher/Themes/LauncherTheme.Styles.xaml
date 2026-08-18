@@ -33,6 +33,30 @@
         <Setter Property="SnapsToDevicePixels" Value="True" />
     </Style>
 
+    <!-- Nested strip inside a card (toolbar, filters) -->
+    <Style x:Key="Ui.InnerChrome" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource Brush.InnerChrome}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="Padding" Value="14,12" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+    </Style>
+
+    <Style x:Key="Ui.Badge" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource Brush.FieldBackground}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Padding" Value="10,5" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+    </Style>
+
+    <Style x:Key="Ui.BadgeAccent" TargetType="Border" BasedOn="{StaticResource Ui.Badge}">
+        <Setter Property="Background" Value="{DynamicResource Brush.AccentSoft}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+    </Style>
+
     <Style x:Key="Ui.Text.Muted" TargetType="TextBlock">
         <Setter Property="Foreground" Value="{DynamicResource Brush.Muted}" />
         <Setter Property="FontSize" Value="12" />
@@ -111,6 +135,13 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+    </Style>
+
+    <!-- After Secondary: StaticResource resolves in declaration order -->
+    <Style x:Key="Ui.Button.Icon" TargetType="Button" BasedOn="{StaticResource Ui.Button.Secondary}">
+        <Setter Property="Padding" Value="12,8" />
+        <Setter Property="MinWidth" Value="38" />
+        <Setter Property="FontSize" Value="14" />
     </Style>
 
     <Style x:Key="Ui.Button.Danger" TargetType="Button" BasedOn="{StaticResource Ui.Button.Secondary}">
@@ -303,8 +334,9 @@
         <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
 
+    <!-- Классика WPF для GridView: без своих Template — изменение размера колонок и сетка не ломаются -->
     <Style x:Key="Ui.ListView" TargetType="ListView">
-        <Setter Property="Background" Value="{DynamicResource Brush.Card}" />
+        <Setter Property="Background" Value="{DynamicResource Brush.InnerChrome}" />
         <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="Padding" Value="0" />
@@ -313,7 +345,7 @@
     </Style>
 
     <Style x:Key="Ui.ListViewItem" TargetType="ListViewItem">
-        <Setter Property="Padding" Value="12,10" />
+        <Setter Property="Padding" Value="14,11" />
         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
         <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
         <Style.Triggers>
@@ -346,6 +378,11 @@
 
     <Style x:Key="Ui.TabControl.Sidebar" TargetType="TabControl" BasedOn="{StaticResource Ui.TabControl}">
         <Setter Property="TabStripPlacement" Value="Left" />
+        <Setter Property="Padding" Value="0" />
+    </Style>
+
+    <Style x:Key="Ui.TabControl.Top" TargetType="TabControl" BasedOn="{StaticResource Ui.TabControl}">
+        <Setter Property="TabStripPlacement" Value="Top" />
         <Setter Property="Padding" Value="0" />
     </Style>
 
@@ -401,6 +438,42 @@
                             <Setter TargetName="Root" Property="Background" Value="{DynamicResource Brush.FieldBackground}" />
                             <Setter TargetName="AccentBar" Property="Background" Value="{DynamicResource Brush.Accent}" />
                             <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Top tabs: underline when selected -->
+    <Style x:Key="Ui.TabItem.TopLine" TargetType="TabItem">
+        <Setter Property="Foreground" Value="{DynamicResource Brush.Muted}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Padding" Value="6,10,18,10" />
+        <Setter Property="Margin" Value="0,0,2,0" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TabItem">
+                    <Border x:Name="TabBd"
+                            Background="Transparent"
+                            BorderThickness="0,0,0,2"
+                            BorderBrush="Transparent"
+                            Padding="{TemplateBinding Padding}"
+                            SnapsToDevicePixels="True">
+                        <ContentPresenter ContentSource="Header"
+                                          HorizontalAlignment="Center"
+                                          VerticalAlignment="Center"
+                                          RecognizesAccessKey="True" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+                            <Setter TargetName="TabBd" Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

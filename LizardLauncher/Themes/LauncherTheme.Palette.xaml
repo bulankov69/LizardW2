@@ -17,6 +17,9 @@
     <Color x:Key="Color.ListRowHover">#243047</Color>
     <Color x:Key="Color.GridHeaderBackground">#1C2639</Color>
     <Color x:Key="Color.DangerButtonBorder">#991B1B</Color>
+    <!-- Slightly recessed panels inside cards -->
+    <Color x:Key="Color.InnerChrome">#0E1524</Color>
+    <SolidColorBrush x:Key="Brush.InnerChrome" Color="{StaticResource Color.InnerChrome}" />
 
     <SolidColorBrush x:Key="Brush.Page" Color="{StaticResource Color.Page}" />
     <SolidColorBrush x:Key="Brush.Card" Color="{StaticResource Color.Card}" />

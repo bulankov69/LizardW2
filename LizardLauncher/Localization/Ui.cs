@@ -14,13 +14,17 @@ public static class Ui
             "LizardW2Hack",
             "LizardW2Hack"),
 
+        ["App.Tagline"] = (
+            "Find Il2CPP Unity installs, attach the Doorstop+Lizard bundle, tweak hooks — all from one launcher.",
+            "Поиск Il2CPP-игр: Doorstop+Lizard из вашей сборки, хуки, логи — всё из одного лаунчера."),
+
         ["Intro"] = (
             "Il2CPP Unity: finds games with GameAssembly.dll and global-metadata.dat. Doorstop files from Release\\x64 or Release\\x86 are copied next to the game .exe.",
             "Il2CPP Unity: поиск игр с GameAssembly.dll и global-metadata.dat. Рядом с .exe копируются файлы Doorstop из Release\\x64 или Release\\x86."),
 
         ["List.Hint"] = (
-            "Click a game for its page: launch, tabs for info, hooks config, and session log.",
-            "Нажмите на игру: запуск сверху, вкладки — инфо, конфиг хуков и лог сессии."),
+            "Click a game (or focus the list and press Enter) to open it: big Launch, info, hooks config, and session log.",
+            "Клик по игре или Enter на выбранной строке: крупный «Запуск», инфо, конфиг хуков и лог."),
 
         ["Search.Label"] = (
             "Search:",
@@ -29,6 +33,26 @@ public static class Ui
         ["Search.Tooltip"] = (
             "Filter the list by game title.",
             "Фильтр списка по названию игры."),
+
+        ["List.SectionTitle"] = (
+            "Your games",
+            "Ваши игры"),
+
+        ["List.Stats"] = (
+            "Showing {0} of {1}",
+            "Показано {0} из {1}"),
+
+        ["Btn.ClearSearch"] = (
+            "Clear",
+            "Сбросить"),
+
+        ["Btn.CopyPath"] = (
+            "Copy path",
+            "Копировать путь"),
+
+        ["Btn.CopyPath.Tooltip"] = (
+            "Copy game folder path to clipboard",
+            "Скопировать каталог игры в буфер"),
 
         ["Btn.Back"] = (
             "← Back to list",

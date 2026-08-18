@@ -1,7 +1,9 @@
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -32,19 +34,65 @@ public partial class GameListView : System.Windows.Controls.UserControl
     private string? _sortPropertyName;
     private ListSortDirection _sortDirection = ListSortDirection.Ascending;
     private string _titleSearchSubstring = "";
+    private ObservableCollection<GameCandidate>? _gamesSubscription;
 
     public GameListView()
     {
         InitializeComponent();
     }
 
+    private void GameListView_OnLoaded(object sender, RoutedEventArgs e)
+    {
+        UpdateListStats();
+        _ = Dispatcher.InvokeAsync(AdjustGameTitleColumnWidth);
+    }
+
+    private void GamesList_SizeChanged(object sender, SizeChangedEventArgs e) => AdjustGameTitleColumnWidth();
+
+    private void AdjustGameTitleColumnWidth()
+    {
+        if (GamesList.View is not GridView gv || gv.Columns.Count < 5 || GamesList.ActualWidth <= 0)
+            return;
+
+        const double chrome = 22;
+        double other = gv.Columns[1].Width + gv.Columns[2].Width + gv.Columns[3].Width + gv.Columns[4].Width;
+        double available = GamesList.ActualWidth - other - SystemParameters.VerticalScrollBarWidth - chrome;
+        if (available < 168)
+            available = 168;
+        gv.Columns[0].Width = available;
+    }
+
+    private void WireCollectionChanged(ObservableCollection<GameCandidate> games)
+    {
+        if (_gamesSubscription != null)
+            _gamesSubscription.CollectionChanged -= GamesCollection_Changed;
+        _gamesSubscription = games;
+        games.CollectionChanged += GamesCollection_Changed;
+    }
+
+    private void GamesCollection_Changed(object? sender, NotifyCollectionChangedEventArgs e) =>
+        _ = Dispatcher.InvokeAsync(UpdateListStats);
+
+    private void UpdateListStats()
+    {
+        var total = Shell?.Games.Count ?? 0;
+        var shown = total;
+        if (CollectionViewSource.GetDefaultView(GamesList.ItemsSource) is ListCollectionView cv)
+            shown = cv.Count;
+        ListCountText.Text = Ui.Format("List.Stats", shown, total);
+    }
+
     /// <summary>ListView AddHandler(GridViewColumnHeader.ClickEvent, …) throws; header hook via tunneling + visual walk.</summary>
     private void GamesList_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
+        // Thumb обрабатывает resize колонок; иначе сортировка ставит Handled → перетаскивание не начинается.
         for (DependencyObject? d = e.OriginalSource as DependencyObject;
              d != null;
              d = VisualTreeHelper.GetParent(d))
         {
+            if (d is Thumb)
+                return;
+
             if (d is GridViewColumnHeader header)
             {
                 if (ApplySortForHeader(header))
@@ -72,12 +120,15 @@ public partial class GameListView : System.Windows.Controls.UserControl
 
     public void BindGames(ObservableCollection<GameCandidate> games)
     {
+        WireCollectionChanged(games);
         GamesList.ItemsSource = games;
 
         ICollectionView view = CollectionViewSource.GetDefaultView(GamesList.ItemsSource);
         if (view.CanFilter)
             view.Filter = FilterGamesByTitle;
         view.Refresh();
+        UpdateListStats();
+        _ = Dispatcher.InvokeAsync(AdjustGameTitleColumnWidth);
     }
 
     public void ApplyUiStrings()
@@ -85,9 +136,13 @@ public partial class GameListView : System.Windows.Controls.UserControl
         ScanButton.Content = Ui.T("Btn.Scan");
         AddFolderButton.Content = Ui.T("Btn.AddFolder");
         LanguageLabelText.Text = Ui.T("Lang.Label");
-        ListHintText.Text = Ui.T("List.Hint");
+        SectionTitleText.Text = Ui.T("List.SectionTitle");
+        var hint = Ui.T("List.Hint");
+        GamesListHost.ToolTip = hint;
+        SectionTitleText.ToolTip = hint;
         SearchLabelText.Text = Ui.T("Search.Label");
         SearchBox.ToolTip = Ui.T("Search.Tooltip");
+        ClearSearchButton.ToolTip = Ui.T("Btn.ClearSearch");
         if (GamesList.View is GridView gv)
         {
             if (gv.Columns.Count >= 5)
@@ -99,6 +154,9 @@ public partial class GameListView : System.Windows.Controls.UserControl
                 gv.Columns[4].Header = Ui.T("Col.Mod");
             }
         }
+
+        UpdateListStats();
+        _ = Dispatcher.InvokeAsync(AdjustGameTitleColumnWidth);
     }
 
     /// <returns>True if header was a normal data column and sort was applied.</returns>
@@ -148,12 +206,39 @@ public partial class GameListView : System.Windows.Controls.UserControl
         if (GamesList.ItemsSource == null)
             return;
         CollectionViewSource.GetDefaultView(GamesList.ItemsSource)?.Refresh();
+        UpdateListStats();
     }
 
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
     {
         _titleSearchSubstring = (SearchBox.Text ?? "").Trim();
         RefreshGamesView();
+    }
+
+    private void SearchBox_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            SearchBox.Clear();
+            e.Handled = true;
+        }
+    }
+
+    private void ClearSearch_Click(object sender, RoutedEventArgs e)
+    {
+        SearchBox.Clear();
+        SearchBox.Focus();
+    }
+
+    private void GamesList_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter)
+            return;
+        if (GamesList.SelectedItem is GameCandidate g)
+        {
+            Shell?.OpenGame(g);
+            e.Handled = true;
+        }
     }
 
     private void LanguageCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)

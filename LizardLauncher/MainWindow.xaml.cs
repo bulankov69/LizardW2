@@ -95,6 +95,7 @@ public partial class MainWindow : Window, ILauncherShell
     {
         Title = Ui.T("Window.Title");
         AppTitleText.Text = Ui.T("App.ShortName");
+        AppTaglineText.Text = Ui.T("App.Tagline");
         BuildGithubFooter();
     }
 

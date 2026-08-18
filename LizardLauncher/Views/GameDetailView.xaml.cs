@@ -58,11 +58,11 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
     public void ApplyUiStrings()
     {
         BackButton.Content = Ui.T("Btn.Back");
-        InstallButton.Content = Ui.T("Btn.Install");
-        UninstallButton.Content = Ui.T("Btn.Uninstall");
         LaunchGameButton.Content = Ui.T("Btn.LaunchGame");
         CopyHooksCheck.Content = Ui.T("Chk.CopyHooks");
         RemoveHooksCheck.Content = Ui.T("Chk.RemoveHooks");
+        CopyPathButton.Content = Ui.T("Btn.CopyPath");
+        CopyPathButton.ToolTip = Ui.T("Btn.CopyPath.Tooltip");
         SummaryPathLabel.Text = Ui.T("Details.Folder");
         SummaryExeLabel.Text = Ui.T("Details.Exe");
         SummaryCompatLabel.Text = Ui.T("Details.Compat");
@@ -79,6 +79,8 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
             LogPathText.Text = SessionPathFor(_game);
             ConfigPathText.Text = HooksPathFor(_game);
         }
+
+        SyncHeroModButton();
     }
 
     private void RefreshSummaryFields()
@@ -87,16 +89,60 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
             return;
 
         GameTitleText.Text = g.Title;
+        ChipSource.Text = g.SourceDisplay;
+        ChipArch.Text = g.Architecture;
+        ChipMeta.Text = $"{Ui.T("Col.Meta")} {g.MetadataVersionDisplay}";
+        ChipMod.Text = $"{Ui.T("Col.Mod")}: {g.LizardInstalledDisplay}";
+        ChipModBorder.Style = (System.Windows.Style)FindResource(g.LizardFilesPresent ? "Ui.BadgeAccent" : "Ui.Badge");
         SummaryPathBox.Text = g.GameRoot;
         SummaryExeBox.Text = g.ExePath;
         SummaryCompatBox.Text =
             $"{g.CompatibilitySummary}\n{Ui.Format("Details.ProcessArch", g.Architecture)}\n{Ui.T("Details.Il2Cpp")}";
-        InstallButton.IsEnabled = g.IsIl2Cpp;
         LaunchGameButton.IsEnabled =
             !string.IsNullOrWhiteSpace(g.ExePath) && File.Exists(g.ExePath);
+        SyncHeroModButton();
+    }
+
+    /// <summary>Одна кнопка: Install или Uninstall в зависимости от установленного мода.</summary>
+    private void SyncHeroModButton()
+    {
+        if (_game is not { } g)
+            return;
+
+        bool installed = g.LizardFilesPresent;
+        HeroModButton.Content = installed ? Ui.T("Btn.Uninstall") : Ui.T("Btn.Install");
+        HeroModButton.Style = (Style)FindResource(installed ? "Ui.Button.Danger" : "Ui.Button.Primary");
+        HeroModButton.IsEnabled = installed
+            ? true
+            : g.IsIl2Cpp && Shell != null && Shell.InstallService.CanInstall(g, out _);
+    }
+
+    private void HeroModButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_game is not { } g)
+            return;
+        if (g.LizardFilesPresent)
+            Uninstall_Click(sender, e);
+        else
+            Install_Click(sender, e);
     }
 
     private void Back_Click(object sender, RoutedEventArgs e) => Shell?.BackToList();
+
+    private void CopyPath_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(SummaryPathBox.Text))
+            return;
+        try
+        {
+            System.Windows.Clipboard.SetText(SummaryPathBox.Text);
+        }
+        catch (Exception ex)
+        {
+            System.Windows.MessageBox.Show(Window.GetWindow(this), ex.Message, Ui.T("Msg.Error"), MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
+    }
 
     private void LaunchGame_Click(object sender, RoutedEventArgs e)
     {
