@@ -35,6 +35,8 @@ function Remove-LizardBuildArtifacts {
         "Core\LizardMetadataBridge\obj"
         "GUI\bin"
         "GUI\obj"
+        "Tools\LizardInject\bin"
+        "Tools\LizardInject\obj"
     )
 
     foreach ($rel in $relativePaths) {
@@ -244,6 +246,7 @@ function Invoke-LizardPlatformArtifacts {
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $slnPath = Join-Path $root "Lizard.sln"
 $bootstrapProj = Join-Path $root "Core\DoorstopBootstrap\DoorstopBootstrap.csproj"
+$injectProj = Join-Path $root "Tools\LizardInject\LizardInject.csproj"
 $doorstopCfg = Join-Path $root "Core\DoorstopBootstrap\doorstop_config.ini"
 $doorstopMonoCfg = Join-Path $root "Core\DoorstopBootstrap\doorstop_config.mono.ini"
 
@@ -252,6 +255,9 @@ if (-not (Test-Path $slnPath)) {
 }
 if (-not (Test-Path $bootstrapProj)) {
     throw "Bootstrap project not found: $bootstrapProj"
+}
+if (-not (Test-Path $injectProj)) {
+    throw "LizardInject project not found: $injectProj"
 }
 if (-not (Test-Path $doorstopCfg)) {
     throw "Doorstop config not found: $doorstopCfg"
@@ -303,6 +309,11 @@ foreach ($t in $targets) {
             -DoorstopCfgTemplate $doorstopCfg `
             -DoorstopMonoCfgTemplate $doorstopMonoCfg `
             -WinHttpSrc $wh
+        Write-Host "==> Publishing LizardInject [win-x64] -> $outDir"
+        dotnet publish $injectProj -c $Configuration -r win-x64 -o $outDir --no-self-contained
+        if ($LASTEXITCODE -ne 0) {
+            throw "LizardInject publish failed (win-x64) with exit code $LASTEXITCODE"
+        }
         Write-Host "==> x64 artifacts: $outDir"
     } else {
         $core86 = Resolve-CoreClr86 -OverridePath $CoreClrPathX86 -OverrideDir $CorlibDirX86
@@ -322,6 +333,11 @@ foreach ($t in $targets) {
             -DoorstopCfgTemplate $doorstopCfg `
             -DoorstopMonoCfgTemplate $doorstopMonoCfg `
             -WinHttpSrc $wh86
+        Write-Host "==> Publishing LizardInject [win-x86] -> $outDir86"
+        dotnet publish $injectProj -c $Configuration -r win-x86 -o $outDir86 --no-self-contained
+        if ($LASTEXITCODE -ne 0) {
+            throw "LizardInject publish failed (win-x86) with exit code $LASTEXITCODE"
+        }
         Write-Host "==> x86 artifacts: $outDir86"
     }
 }

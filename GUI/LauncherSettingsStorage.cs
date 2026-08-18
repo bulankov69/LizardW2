@@ -17,6 +17,9 @@ internal static class LauncherSettingsStorage
     {
         [JsonPropertyName("quietLaunch")]
         public bool QuietLaunch { get; set; }
+
+        [JsonPropertyName("installInjectAfterLaunch")]
+        public bool InstallInjectAfterLaunch { get; set; }
     }
 
     public static bool LoadQuietLaunch()
@@ -58,6 +61,49 @@ internal static class LauncherSettingsStorage
             }
 
             model.QuietLaunch = value;
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(model, JsonOptions));
+        }
+        catch { }
+    }
+
+    public static bool LoadInstallInjectAfterLaunch()
+    {
+        try
+        {
+            if (!File.Exists(FilePath))
+                return false;
+            var m = JsonSerializer.Deserialize<Model>(File.ReadAllText(FilePath));
+            return m?.InstallInjectAfterLaunch ?? false;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static void SaveInstallInjectAfterLaunch(bool value)
+    {
+        try
+        {
+            var dir = Path.GetDirectoryName(FilePath);
+            if (!string.IsNullOrEmpty(dir))
+                Directory.CreateDirectory(dir);
+
+            var model = new Model();
+            if (File.Exists(FilePath))
+            {
+                try
+                {
+                    var existing = JsonSerializer.Deserialize<Model>(File.ReadAllText(FilePath));
+                    if (existing != null)
+                        model = existing;
+                }
+                catch
+                {
+                }
+            }
+
+            model.InstallInjectAfterLaunch = value;
             File.WriteAllText(FilePath, JsonSerializer.Serialize(model, JsonOptions));
         }
         catch { }

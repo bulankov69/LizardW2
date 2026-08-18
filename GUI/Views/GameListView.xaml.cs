@@ -9,6 +9,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using LizardLauncher.Localization;
 using LizardLauncher.Models;
+using LizardLauncher;
 using LizardLauncher.Services;
 using WinForms = System.Windows.Forms;
 
@@ -355,18 +356,17 @@ public partial class GameListView : System.Windows.Controls.UserControl
 
         if (g.LizardFilesPresent)
         {
-            var r = System.Windows.MessageBox.Show(owner,
-                Ui.T("Msg.UninstallConfirm"),
-                Ui.T("Msg.UninstallTitle"),
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Question);
-
-            if (r != MessageBoxResult.Yes)
-                return;
-
             try
             {
-                Shell.InstallService.Uninstall(g, removeHooks: false);
+                var dialog = new InstallUninstallOptionsDialog(
+                    isUninstall: true,
+                    deferredInjectAfterLaunch: false,
+                    removeHooks: false);
+                dialog.Owner = owner;
+                if (dialog.ShowDialog() != true)
+                    return;
+
+                Shell.InstallService.Uninstall(g, dialog.RemoveHooks);
                 System.Windows.MessageBox.Show(owner,
                     Ui.T("Msg.UninstallDone"),
                     Ui.T("Msg.UninstallDoneTitle"),
@@ -384,17 +384,29 @@ public partial class GameListView : System.Windows.Controls.UserControl
             return;
         }
 
-        if (!Shell.InstallService.CanInstall(g, out var err))
-        {
-            System.Windows.MessageBox.Show(owner, err, Ui.T("Msg.CannotInstall"), MessageBoxButton.OK,
-                MessageBoxImage.Warning);
-            return;
-        }
-
-        var hooksExample = Path.Combine(AppContext.BaseDirectory, "LizardHooks.txt.example");
         try
         {
-            Shell.InstallService.Install(g, hooksExample, copyHooksIfMissing: true);
+            var injectAfterInit = LauncherSettingsStorage.LoadInstallInjectAfterLaunch();
+            var dialog = new InstallUninstallOptionsDialog(
+                isUninstall: false,
+                deferredInjectAfterLaunch: injectAfterInit,
+                removeHooks: false);
+
+            dialog.Owner = owner;
+            if (dialog.ShowDialog() != true)
+                return;
+
+            var injectAfter = dialog.DeferredInjectAfterLaunch;
+            LauncherSettingsStorage.SaveInstallInjectAfterLaunch(injectAfter);
+
+            if (!Shell.InstallService.CanInstall(g, out var err, injectAfter))
+            {
+                System.Windows.MessageBox.Show(owner, err, Ui.T("Msg.CannotInstall"), MessageBoxButton.OK,
+                    MessageBoxImage.Warning);
+                return;
+            }
+
+            Shell.InstallService.Install(g, injectAfter);
             System.Windows.MessageBox.Show(owner,
                 Ui.T("Msg.InstallDone"),
                 Ui.T("Msg.InstallTitle"),

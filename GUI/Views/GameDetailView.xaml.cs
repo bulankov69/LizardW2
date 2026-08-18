@@ -48,7 +48,6 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
     public GameDetailView()
     {
         InitializeComponent();
-        CopyHooksCheck.IsChecked = true;
         ExplorerHitsList.ItemsSource = _explorerHitRows;
         Resources["ExplorerConfigToggleTip"] = Ui.T("Explorer.ConfigToggleHint");
         ExplorerPerPageBox.Text = _explorerPageSize.ToString(CultureInfo.InvariantCulture);
@@ -103,8 +102,6 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
     public void ApplyUiStrings()
     {
         BackButton.Content = Ui.T("Btn.Back");
-        CopyHooksCheck.Content = Ui.T("Chk.CopyHooks");
-        RemoveHooksCheck.Content = Ui.T("Chk.RemoveHooks");
         QuietLaunchCheck.Content = Ui.T("Chk.QuietLaunch");
         CopyPathButton.Content = Ui.T("Btn.CopyPath");
         CopyPathButton.ToolTip = Ui.T("Btn.CopyPath.Tooltip");
@@ -728,7 +725,9 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         HeroModButton.Style = (Style)FindResource(installed ? "Ui.Button.Danger" : "Ui.Button.Primary");
         HeroModButton.IsEnabled = installed
             ? true
-            : Shell != null && Shell.InstallService.CanInstall(g, out _);
+            : Shell != null &&
+              (Shell.InstallService.CanInstall(g, out _, injectAfterLaunch: false) ||
+               Shell.InstallService.CanInstall(g, out _, injectAfterLaunch: true));
     }
 
     private void HeroModButton_Click(object sender, RoutedEventArgs e)
@@ -800,17 +799,32 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         if (Shell == null || _game is not { } game)
             return;
 
-        if (!Shell.InstallService.CanInstall(game, out var err))
+        var owner = Window.GetWindow(this);
+        var dialog = new InstallUninstallOptionsDialog(
+            isUninstall: false,
+            deferredInjectAfterLaunch: LauncherSettingsStorage.LoadInstallInjectAfterLaunch(),
+            removeHooks: false);
+
+        dialog.Owner = owner;
+        if (dialog.ShowDialog() != true)
+            return;
+
+        var injectAfter = dialog.DeferredInjectAfterLaunch;
+
+        // Persist selected deferred-inject mode so context menu actions stay consistent.
+        LauncherSettingsStorage.SaveInstallInjectAfterLaunch(injectAfter);
+
+        if (!Shell.InstallService.CanInstall(game, out var err, injectAfter))
         {
-            System.Windows.MessageBox.Show(Window.GetWindow(this), err, Ui.T("Msg.CannotInstall"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            System.Windows.MessageBox.Show(owner, err, Ui.T("Msg.CannotInstall"), MessageBoxButton.OK,
+                MessageBoxImage.Warning);
             return;
         }
 
-        var hooksExample = Path.Combine(AppContext.BaseDirectory, "LizardHooks.txt.example");
         try
         {
-            Shell.InstallService.Install(game, hooksExample, CopyHooksCheck.IsChecked == true);
-            System.Windows.MessageBox.Show(Window.GetWindow(this),
+            Shell.InstallService.Install(game, injectAfter);
+            System.Windows.MessageBox.Show(owner,
                 Ui.T("Msg.InstallDone"),
                 Ui.T("Msg.InstallTitle"),
                 MessageBoxButton.OK,
@@ -823,7 +837,8 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         }
         catch (Exception ex)
         {
-            System.Windows.MessageBox.Show(Window.GetWindow(this), ex.Message, Ui.T("Msg.InstallError"), MessageBoxButton.OK, MessageBoxImage.Error);
+            System.Windows.MessageBox.Show(owner, ex.Message, Ui.T("Msg.InstallError"), MessageBoxButton.OK,
+                MessageBoxImage.Error);
         }
     }
 
@@ -832,19 +847,20 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         if (Shell == null || _game is not { } game)
             return;
 
-        var r = System.Windows.MessageBox.Show(Window.GetWindow(this),
-            Ui.T("Msg.UninstallConfirm"),
-            Ui.T("Msg.UninstallTitle"),
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Question);
+        var owner = Window.GetWindow(this);
+        var dialog = new InstallUninstallOptionsDialog(
+            isUninstall: true,
+            deferredInjectAfterLaunch: false,
+            removeHooks: false);
 
-        if (r != MessageBoxResult.Yes)
+        dialog.Owner = owner;
+        if (dialog.ShowDialog() != true)
             return;
 
         try
         {
-            Shell.InstallService.Uninstall(game, RemoveHooksCheck.IsChecked == true);
-            System.Windows.MessageBox.Show(Window.GetWindow(this),
+            Shell.InstallService.Uninstall(game, dialog.RemoveHooks);
+            System.Windows.MessageBox.Show(owner,
                 Ui.T("Msg.UninstallDone"),
                 Ui.T("Msg.UninstallDoneTitle"),
                 MessageBoxButton.OK,
@@ -857,7 +873,8 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         }
         catch (Exception ex)
         {
-            System.Windows.MessageBox.Show(Window.GetWindow(this), ex.Message, Ui.T("Msg.Error"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            System.Windows.MessageBox.Show(owner, ex.Message, Ui.T("Msg.Error"), MessageBoxButton.OK,
+                MessageBoxImage.Warning);
         }
     }
 

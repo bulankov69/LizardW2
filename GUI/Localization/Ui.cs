@@ -414,6 +414,10 @@ public static class Ui
             "Uninstall",
             "Удалить"),
 
+        ["Btn.Cancel"] = (
+            "Cancel",
+            "Отмена"),
+
         ["Chk.CopyHooks"] = (
             "Copy LizardHooks.txt from the example if missing",
             "Копировать LizardHooks.txt из примера, если файла нет"),
@@ -425,6 +429,54 @@ public static class Ui
         ["Chk.QuietLaunch"] = (
             "Quiet launch",
             "Тихий запуск"),
+
+        ["Chk.DeferredInjectInstall"] = (
+            "Inject after the game starts (no winhttp; often more stable)",
+            "Инжект после запуска игры (без winhttp; часто стабильнее)"),
+
+        ["Msg.LaunchProcessNull"] = (
+            "The operating system did not return a process handle for the game.",
+            "Операционная система не вернула процесс для игры."),
+
+        ["Msg.DeferredInjectGameExitedEarly"] = (
+            "The game process exited before injection could run.",
+            "Процесс игры завершился до инжекта."),
+
+        ["Msg.DeferredInjectGameExitedEarlyDetail"] = (
+            "The started game process exited before injection could run (starter pid {0}, exit code {1}, replacement process found: {2}).",
+            "Запущенный процесс игры завершился до инжекта (стартовый pid {0}, код выхода {1}, найден процесс-замена: {2})."),
+
+        ["Msg.DeferredInjectMissingLizardDll"] = (
+            "Lizard.dll was not found in the game folder after launch.",
+            "В каталоге игры не найден Lizard.dll после запуска."),
+
+        ["Err.MissingInjectTool"] = (
+            "Injection helper is missing: {0}",
+            "Не найден помощник инжекта: {0}"),
+
+        ["Err.MissingInjectToolPayload"] = (
+            "Deferred inject requires LizardInject.exe next to the mod files. Missing: {0}",
+            "Для инжекта после запуска нужен LizardInject.exe рядом с файлами мода. Нет файла: {0}"),
+
+        ["Msg.InjectProcessNull"] = (
+            "Could not start the injection helper process.",
+            "Не удалось запустить процесс помощника инжекта."),
+
+        ["Msg.InjectTimeout"] = (
+            "Injection helper timed out.",
+            "Помощник инжекта не завершился по таймауту."),
+
+        ["Msg.InjectFailedCode"] = (
+            "Injection failed (exit code {0}).",
+            "Инжект завершился с ошибкой (код {0})."),
+
+        ["Msg.InjectFailedDetail"] = (
+            "Injection failed (exit code {0}): {1}",
+            "Инжект завершился с ошибкой (код {0}): {1}"),
+
+        ["Msg.InjectSpawnError"] = (
+            "Could not run the injection helper: {0}",
+            "Не удалось выполнить помощника инжекта: {0}"),
 
         ["Lang.Label"] = (
             "Language:",
@@ -602,6 +654,10 @@ public static class Ui
             "Install",
             "Установка"),
 
+        ["Msg.InstallOptions"] = (
+            "Choose how to copy the mod files into the game folder.",
+            "Выберите, как установить файлы мода в каталог игры."),
+
         ["Msg.InstallError"] = (
             "Install error",
             "Ошибка установки"),
@@ -613,6 +669,10 @@ public static class Ui
         ["Msg.UninstallTitle"] = (
             "Confirm",
             "Подтверждение"),
+
+        ["Msg.UninstallOptions"] = (
+            "Choose which files should be removed from the game folder.",
+            "Выберите, какие файлы нужно удалить из каталога игры."),
 
         ["Msg.UninstallDone"] = (
             "Removal completed (files that could be deleted).",

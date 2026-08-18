@@ -5,6 +5,7 @@ namespace LizardLauncher.Services;
 
 public sealed class LizardInstallService
 {
+    public const string InjectToolExeName = "LizardInject.exe";
     public const string Il2CppDoorstopDll = "Doorstop.dll";
     public const string MonoDoorstopDll = "Doorstop.Mono.dll";
 
@@ -47,6 +48,14 @@ public sealed class LizardInstallService
     public string? GetNativePayloadFolderForLauncherProcess() =>
         Environment.Is64BitProcess ? Payload.X64Dir : Payload.X86Dir;
 
+    /// <summary>Path to LizardInject.exe for the game's architecture (next to Lizard.dll in Release\x64 or x86).</summary>
+    public static string GetInjectToolPath(bool gameIs64Bit)
+    {
+        var layout = PayloadLayout.Resolve(AppContext.BaseDirectory);
+        var dir = gameIs64Bit ? layout.X64Dir : layout.X86Dir;
+        return dir != null ? Path.Combine(dir, InjectToolExeName) : "";
+    }
+
     private static IEnumerable<(string SrcName, string DestName)> CopyPlan(GameScriptingKind scripting)
     {
         foreach (var name in SharedPayloadNames)
@@ -64,7 +73,7 @@ public sealed class LizardInstallService
         }
     }
 
-    public bool CanInstall(GameCandidate game, out string? error)
+    public bool CanInstall(GameCandidate game, out string? error, bool injectAfterLaunch = false)
     {
         error = null;
         var src = GetSourceFolderForGame(game);
@@ -80,6 +89,16 @@ public sealed class LizardInstallService
             if (!File.Exists(path))
             {
                 error = Ui.Format("Err.MissingPayloadFile", srcName);
+                return false;
+            }
+        }
+
+        if (injectAfterLaunch)
+        {
+            var inj = Path.Combine(src, InjectToolExeName);
+            if (!File.Exists(inj))
+            {
+                error = Ui.Format("Err.MissingInjectToolPayload", inj);
                 return false;
             }
         }
@@ -100,9 +119,9 @@ public sealed class LizardInstallService
         }
     }
 
-    public void Install(GameCandidate game, string? hooksExamplePath, bool copyHooksIfMissing)
+    public void Install(GameCandidate game, bool injectAfterLaunch = false)
     {
-        if (!CanInstall(game, out var err))
+        if (!CanInstall(game, out var err, injectAfterLaunch))
             throw new InvalidOperationException(err);
 
         var src = GetSourceFolderForGame(game)!;
@@ -114,17 +133,16 @@ public sealed class LizardInstallService
 
         foreach (var (srcName, destName) in CopyPlan(game.ScriptingKind))
         {
+            if (injectAfterLaunch && string.Equals(srcName, "winhttp.dll", StringComparison.OrdinalIgnoreCase))
+                continue;
+
             var from = Path.Combine(src, srcName);
             var to = Path.Combine(game.GameRoot, destName);
             File.Copy(from, to, overwrite: true);
         }
 
-        if (copyHooksIfMissing)
-        {
-            var hooksTarget = Path.Combine(game.GameRoot, "LizardHooks.txt");
-            if (!File.Exists(hooksTarget) && !string.IsNullOrEmpty(hooksExamplePath) && File.Exists(hooksExamplePath))
-                File.Copy(hooksExamplePath, hooksTarget, overwrite: false);
-        }
+        if (injectAfterLaunch)
+            TryDeleteFile(Path.Combine(game.GameRoot, "winhttp.dll"));
     }
 
     public void Uninstall(GameCandidate game, bool removeHooks)

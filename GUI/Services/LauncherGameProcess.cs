@@ -44,6 +44,9 @@ internal static class LauncherGameProcess
                 psi.UseShellExecute = true;
             }
 
+            if (DeferredInjectLaunch.ShouldUseDeferredInject(game))
+                return DeferredInjectLaunch.TryStartAndInject(psi, game, out errorMessage);
+
             Process.Start(psi);
             return true;
         }
