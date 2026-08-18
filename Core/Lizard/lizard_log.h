@@ -5,9 +5,13 @@
 #include <string>
 #include <vector>
 
-// Populated by dllmain after AllocConsole (used by lizard_log.cpp for colors).
+// Populated after AllocConsole (used by lizard_log.cpp for colors).
 extern HANDLE g_console;
 extern WORD g_colorInfo;
+extern WORD g_colorOk;
+extern WORD g_colorWarn;
+extern WORD g_colorError;
+extern WORD g_colorOffset;
 
 // Console/UI only (menus, banner text, redraws). Does not touch the session log.
 void LizardLogf(WORD color, const char* fmt, ...);

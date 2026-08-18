@@ -8,6 +8,7 @@ using System.Text;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Controls;
+using Lizard.ManagedTools;
 using LizardLauncher.Localization;
 using LizardLauncher.Models;
 using LizardLauncher.Services;

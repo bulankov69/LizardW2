@@ -209,8 +209,8 @@ function Invoke-LizardPlatformArtifacts {
 
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $slnPath = Join-Path $root "Lizard.sln"
-$bootstrapProj = Join-Path $root "DoorstopBootstrap\DoorstopBootstrap.csproj"
-$doorstopCfg = Join-Path $root "DoorstopBootstrap\doorstop_config.ini"
+$bootstrapProj = Join-Path $root "Core\DoorstopBootstrap\DoorstopBootstrap.csproj"
+$doorstopCfg = Join-Path $root "Core\DoorstopBootstrap\doorstop_config.ini"
 
 if (-not (Test-Path $slnPath)) {
     throw "Solution not found: $slnPath"
@@ -230,7 +230,7 @@ if ($LASTEXITCODE -ne 0) {
     throw "DoorstopBootstrap build failed with exit code $LASTEXITCODE"
 }
 
-$managedDll = Join-Path $root "DoorstopBootstrap\bin\$Configuration\net6.0\Doorstop.dll"
+$managedDll = Join-Path $root "Core\DoorstopBootstrap\bin\$Configuration\net6.0\Doorstop.dll"
 if (-not (Test-Path $managedDll)) {
     throw "Managed output not found: $managedDll"
 }
@@ -280,7 +280,7 @@ foreach ($t in $targets) {
     }
 }
 
-$launcherProj = Join-Path $root "LizardLauncher\LizardLauncher.csproj"
+$launcherProj = Join-Path $root "GUI\LizardLauncher.csproj"
 if (-not (Test-Path $launcherProj)) {
     throw "LizardLauncher project not found: $launcherProj"
 }

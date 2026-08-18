@@ -1,11 +1,11 @@
 #include "pch.h"
+#include "lizard_inprocess_console.h"
+
 #include "hook_config.h"
 #include "metadata_explorer.h"
 #include "banner_logo.inc"
 
-#include <MinHook.h>
 #include <algorithm>
-#include <cctype>
 #include <conio.h>
 #include <cstdio>
 #include <cstring>
@@ -16,66 +16,7 @@
 #include <vector>
 #include <wincon.h>
 
-static GameRuntimeMode g_runtimeMode = GameRuntimeMode::Unknown;
-
-// Set by launcher via LIZARD_QUIET_LAUNCH=1 / true / yes (also works from Steam: cmd /c "set VAR=1 & %command%").
-static bool g_quietLaunch;
-
-static bool ReadQuietLaunchFromEnv() {
-    char buf[16]{};
-    DWORD n = GetEnvironmentVariableA("LIZARD_QUIET_LAUNCH", buf, (DWORD)sizeof(buf));
-    if (n == 0 || n >= sizeof(buf))
-        return false;
-    for (char* p = buf; *p; ++p)
-        *p = (char)std::tolower(static_cast<unsigned char>(*p));
-    return std::strcmp(buf, "1") == 0 || std::strcmp(buf, "true") == 0 || std::strcmp(buf, "yes") == 0;
-}
-
-WORD g_colorOk = FOREGROUND_GREEN | FOREGROUND_INTENSITY;
-WORD g_colorWarn = FOREGROUND_RED | FOREGROUND_GREEN | FOREGROUND_INTENSITY;
-WORD g_colorError = FOREGROUND_RED | FOREGROUND_INTENSITY;
-WORD g_colorOffset = FOREGROUND_BLUE | FOREGROUND_GREEN | FOREGROUND_INTENSITY;
-std::unordered_set<uintptr_t> g_hookedTargets;
-
 enum class MainTab { Cheats = 0, Logs = 1, Explorer = 2 };
-
-static void TrySetBrailleConsoleFont(HANDLE hOut) {
-    if (!hOut || hOut == INVALID_HANDLE_VALUE) return;
-
-    CONSOLE_FONT_INFOEX base{};
-    base.cbSize = sizeof(base);
-    if (!GetCurrentConsoleFontEx(hOut, FALSE, &base)) {
-        base.dwFontSize.X = 0;
-        base.dwFontSize.Y = 16;
-        base.FontFamily = FF_DONTCARE;
-        base.FontWeight = 400;
-    }
-
-    static const wchar_t* kFaces[] = {
-        L"Cascadia Mono",
-        L"Cascadia Code",
-        L"Segoe UI Symbol",
-        L"Segoe UI",
-    };
-    for (const wchar_t* face : kFaces) {
-        CONSOLE_FONT_INFOEX cfi = base;
-        if (wcscpy_s(cfi.FaceName, LF_FACESIZE, face) != 0) continue;
-        if (SetCurrentConsoleFontEx(hOut, FALSE, &cfi)) return;
-    }
-}
-
-static void CreateConsole() {
-    AllocConsole();
-    FILE* f;
-    freopen_s(&f, "CONOUT$", "w", stdout);
-    SetConsoleOutputCP(CP_UTF8);
-    SetConsoleCP(CP_UTF8);
-    g_console = GetStdHandle(STD_OUTPUT_HANDLE);
-    if (g_console && g_console != INVALID_HANDLE_VALUE) {
-        TrySetBrailleConsoleFont(g_console);
-        SetConsoleTextAttribute(g_console, g_colorInfo);
-    }
-}
 
 static void WriteConsoleUtf8(WORD color, const char* utf8) {
     if (!utf8) return;
@@ -96,28 +37,8 @@ static void WriteConsoleUtf8(WORD color, const char* utf8) {
     LizardLogf(color, "%s\n", utf8);
 }
 
-static void PrintBannerLogo() {
+void LizardInProcessConsole_PrintBannerLogoToConsole() {
     WriteConsoleUtf8(g_colorOffset, GetLizardBannerLogoUtf8());
-}
-
-static void PrintBanner() {
-    if (g_quietLaunch) {
-        LizardSessionLogf(g_colorOk, "=== LizardW2Hack === (quiet launch)\n");
-        return;
-    }
-    PrintBannerLogo();
-    LizardLogf(g_colorOk, "=== LizardW2Hack ===\n");
-    LizardLogf(g_colorInfo, "Author: PotJoke\n");
-    LizardLogf(g_colorWarn, "Starting in 5 seconds...\n\n");
-}
-
-static void Init() {
-    MH_STATUS mh = MH_Initialize();
-    if (!g_quietLaunch)
-        CreateConsole();
-    if (mh != MH_OK && mh != MH_ERROR_ALREADY_INITIALIZED) {
-        LizardSessionLogf(g_colorError, "[Hook] MH_Initialize failed: %d\n", (int)mh);
-    }
 }
 
 static void ClearConsoleScreen() {
@@ -150,13 +71,13 @@ static void PrintTabBar(MainTab current) {
     LizardLogf(g_colorOk, "%s  %s  %s\n\n", t1, t2, t3);
 }
 
-static void DrawCheatsPanel(const std::vector<HookDefinition>& defs, size_t itemCount, int selected) {
+static void DrawCheatsPanel(GameRuntimeMode runtimeMode, const std::vector<HookDefinition>& defs, size_t itemCount, int selected) {
     ClearConsoleScreen();
-    PrintBannerLogo();
+    LizardInProcessConsole_PrintBannerLogoToConsole();
     LizardLogf(g_colorOk, "LizardW2Hack by PotJoke\n");
     PrintTabBar(MainTab::Cheats);
     LizardLogf(g_colorInfo, "Cheats: Up/Down, Enter toggle runtime, R reload config, E edit selected, Esc exit. Keys 1-3 switch tabs.\n");
-    if (g_runtimeMode == GameRuntimeMode::Mono) {
+    if (runtimeMode == GameRuntimeMode::Mono) {
         LizardLogf(g_colorInfo, "Mono mode: bool methods are hookable (supported arg shapes: total native args 0..5).\n");
     }
     LizardLogf(g_colorInfo, "\n");
@@ -177,7 +98,7 @@ static void DrawCheatsPanel(const std::vector<HookDefinition>& defs, size_t item
 
 static void DrawCheatsEditPanel(const HookDefinition& def, int selectedField, const std::string& status) {
     ClearConsoleScreen();
-    PrintBannerLogo();
+    LizardInProcessConsole_PrintBannerLogoToConsole();
     LizardLogf(g_colorOk, "LizardW2Hack by PotJoke\n");
     PrintTabBar(MainTab::Cheats);
     LizardLogf(g_colorWarn, "Config Editor: Up/Down select field, Enter edit/toggle, S save, Esc cancel.\n\n");
@@ -199,7 +120,7 @@ static bool ReadAsciiLineInline(const std::string& title, std::string& inOut) {
     std::string value = inOut;
     for (;;) {
         ClearConsoleScreen();
-        PrintBannerLogo();
+        LizardInProcessConsole_PrintBannerLogoToConsole();
         LizardLogf(g_colorOk, "LizardW2Hack by PotJoke\n");
         PrintTabBar(MainTab::Cheats);
         LizardLogf(g_colorInfo, "%s\n", title.c_str());
@@ -266,11 +187,13 @@ static int ExplorerParamCountFromParamList(const std::string& paramList) {
     while (!inside.empty() && (inside.back() == ' ' || inside.back() == '\t')) inside.pop_back();
     if (inside.empty() || inside == "void") return 0;
     int n = 1;
-    for (char c : inside) if (c == ',') n++;
+    for (char c : inside)
+        if (c == ',') n++;
     return n;
 }
 
 static void DrawExplorerPanel(
+    GameRuntimeMode runtimeMode,
     const std::string& query,
     const std::vector<ExplorerMethodHit>& results,
     int selectedResult,
@@ -282,7 +205,7 @@ static void DrawExplorerPanel(
     PrintTabBar(MainTab::Explorer);
     LizardLogf(g_colorInfo, "Explorer: Enter search, Up/Down select. '+' add to config, '-' delete from config.\n");
     LizardLogf(g_colorWarn, "Note: keys 1-3 switch tabs (avoid leading digits in query).\n");
-    if (g_runtimeMode == GameRuntimeMode::Mono) {
+    if (runtimeMode == GameRuntimeMode::Mono) {
         LizardLogf(g_colorInfo, "Mono runtime detected: searching loaded assemblies/methods in runtime.\n\n");
     } else {
         LizardLogf(g_colorInfo, "If search says path empty, wait until GameAssembly is loaded (e.g. main menu) and try again.\n\n");
@@ -292,12 +215,11 @@ static void DrawExplorerPanel(
 
     short rows, cols;
     GetConsoleSize(rows, cols);
-    // Two console lines per hit (name row + params/RVA row).
     int visible = ((int)rows - 14) / 2;
     if (visible < 3) visible = 3;
     int selected = selectedResult;
     if (selected < 0) selected = 0;
-    if (selected >= (int)results.size()) selected = (int)results.size() - 1;
+    if (!results.empty() && selected >= (int)results.size()) selected = (int)results.size() - 1;
     int rscroll = selected - (visible / 2);
     if (rscroll < 0) rscroll = 0;
     int maxScroll = (int)results.size() > visible ? (int)results.size() - visible : 0;
@@ -541,6 +463,8 @@ static DWORD WINAPI ThreadMain(LPVOID /*param*/) {
     std::unordered_set<std::string> configuredMethods;
     for (const HookDefinition& d : defs) configuredMethods.insert(d.full_name);
 
+    size_t menuCount = (defs.size() < (size_t)kMaxHookSlots) ? defs.size() : (size_t)kMaxHookSlots;
+
     auto reloadConfigFromFile = [&]() -> bool {
         std::unordered_map<std::string, bool> runtimeEnabledByName;
         runtimeEnabledByName.reserve((size_t)kMaxHookSlots);
@@ -589,13 +513,13 @@ static DWORD WINAPI ThreadMain(LPVOID /*param*/) {
         switch (tab) {
         case MainTab::Cheats:
             if (cheatsEditMode) DrawCheatsEditPanel(cheatsEditBuffer, cheatsEditField, cheatsEditStatus);
-            else DrawCheatsPanel(defs, menuCount, selected);
+            else DrawCheatsPanel(runtimeMode, defs, menuCount, selected);
             break;
         case MainTab::Logs:
             DrawLogsPanel(logScroll);
             break;
         case MainTab::Explorer:
-            DrawExplorerPanel(explorerQuery, explorerResults, explorerSelected, configuredMethods, explorerStatus);
+            DrawExplorerPanel(runtimeMode, explorerQuery, explorerResults, explorerSelected, configuredMethods, explorerStatus);
             break;
         }
     };
@@ -878,16 +802,4 @@ static DWORD WINAPI ThreadMain(LPVOID /*param*/) {
         }
     }
     return 0;
-}
-
-BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID /*lpReserved*/) {
-    switch (ul_reason_for_call) {
-    case DLL_PROCESS_ATTACH:
-        DisableThreadLibraryCalls(hModule);
-        CreateThread(nullptr, 0, ThreadMain, nullptr, 0, nullptr);
-        break;
-    default:
-        break;
-    }
-    return TRUE;
 }

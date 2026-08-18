@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -49,3 +50,8 @@ HookSignature InferSignatureFromParamList(const std::string& params_inside_paren
 
 void* GetDetourForSignature(HookSignature sig, int slot);
 void* GetMonoDetourForTotalArgs(int totalArgs, int slot);
+
+bool CreateHookWithResolvedOffset(const char* hookName, uintptr_t offset, void* detour, void** original);
+
+/// Disable hooks, remove registered targets, clear target set (before rebuilding hooks).
+void LizardHooks_RehookPreamble();

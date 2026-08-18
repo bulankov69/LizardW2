@@ -1,6 +1,10 @@
 #include "pch.h"
 #include "hook_config.h"
 
+#include <MinHook.h>
+#include <unordered_set>
+#include <vector>
+
 HookSlotRuntime g_hook_slots[kMaxHookSlots];
 void* g_hook_originals[kMaxHookSlots];
 
@@ -308,4 +312,38 @@ void* GetMonoDetourForTotalArgs(int totalArgs, int slot) {
     case 5: return kTable_Mono5[slot];
     default: return nullptr;
     }
+}
+
+static std::unordered_set<uintptr_t> g_hookedTargets;
+
+void LizardHooks_RehookPreamble() {
+    MH_DisableHook(MH_ALL_HOOKS);
+    std::vector<uintptr_t> targets(g_hookedTargets.begin(), g_hookedTargets.end());
+    for (uintptr_t targetAddr : targets) {
+        MH_RemoveHook(reinterpret_cast<LPVOID>(targetAddr));
+    }
+    g_hookedTargets.clear();
+}
+
+bool CreateHookWithResolvedOffset(const char* hookName, uintptr_t offset, void* detour, void** original) {
+    if (offset == 0) {
+        LizardSessionLogf(g_colorWarn, "[Hook] Skip %s: resolved address is 0x0\n", hookName);
+        return false;
+    }
+
+    if (g_hookedTargets.find(offset) != g_hookedTargets.end()) {
+        LizardSessionLogf(g_colorWarn, "[Hook] Skip %s: duplicate target 0x%p already hooked\n", hookName, (void*)offset);
+        return false;
+    }
+
+    LPVOID target = reinterpret_cast<LPVOID>(offset);
+    MH_STATUS status = MH_CreateHook(target, detour, reinterpret_cast<LPVOID*>(original));
+    if (status != MH_OK) {
+        LizardSessionLogf(g_colorError, "[Hook] Failed %s: address=0x%p, MH_STATUS=%d\n", hookName, (void*)offset, (int)status);
+        return false;
+    }
+
+    g_hookedTargets.insert(offset);
+    LizardSessionLogf(g_colorOk, "[Hook] Ready %s: address=0x%p\n", hookName, (void*)offset);
+    return true;
 }

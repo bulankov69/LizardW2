@@ -22,7 +22,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Mono.Cecil" Version="0.11.5" />
+    <ProjectReference Include="..\Core\Lizard.ManagedTools\Lizard.ManagedTools.csproj" />
   </ItemGroup>
 
 </Project>

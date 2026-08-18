@@ -1,6 +1,6 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
-using LizardLauncher.Models;
+using Lizard.ManagedTools;
 using LizardLauncher.Services;
 
 namespace LizardLauncher.Views;

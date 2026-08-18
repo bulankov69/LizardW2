@@ -15,6 +15,10 @@ static FILE* g_sessionFile = nullptr;
 
 HANDLE g_console = nullptr;
 WORD g_colorInfo = FOREGROUND_GREEN | FOREGROUND_BLUE | FOREGROUND_RED | FOREGROUND_INTENSITY;
+WORD g_colorOk = FOREGROUND_GREEN | FOREGROUND_INTENSITY;
+WORD g_colorWarn = FOREGROUND_RED | FOREGROUND_GREEN | FOREGROUND_INTENSITY;
+WORD g_colorError = FOREGROUND_RED | FOREGROUND_INTENSITY;
+WORD g_colorOffset = FOREGROUND_BLUE | FOREGROUND_GREEN | FOREGROUND_INTENSITY;
 
 static void FormatSessionTimestampPrefix(char* out, size_t outSize) {
     if (!out || outSize < 28) return;
