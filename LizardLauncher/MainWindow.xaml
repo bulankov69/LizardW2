@@ -23,11 +23,11 @@
                     <TextBlock x:Name="AppTitleText"
                                FontSize="20"
                                FontWeight="SemiBold"
-                               Foreground="{StaticResource Brush.Text}" />
+                               Foreground="{DynamicResource Brush.Text}" />
                     <TextBlock x:Name="IntroTextBlock"
                                Margin="0,6,0,0"
                                TextWrapping="Wrap"
-                               Foreground="{StaticResource Brush.Muted}"
+                               Foreground="{DynamicResource Brush.Muted}"
                                FontSize="13"
                                LineHeight="20" />
                 </StackPanel>
@@ -37,7 +37,7 @@
                     <TextBlock x:Name="LanguageLabelText"
                                VerticalAlignment="Center"
                                Margin="0,0,10,0"
-                               Foreground="{StaticResource Brush.Muted}"
+                               Foreground="{DynamicResource Brush.Text}"
                                FontSize="13" />
                     <ComboBox x:Name="LanguageCombo"
                               Width="136"
@@ -57,7 +57,7 @@
                 <TextBlock x:Name="PayloadStatusText"
                            TextWrapping="Wrap"
                            FontSize="12"
-                           Foreground="{StaticResource Brush.Muted}" />
+                           Foreground="{DynamicResource Brush.Muted}" />
                 <TextBlock x:Name="GithubFooter"
                            Margin="0,8,0,0"
                            FontSize="12"

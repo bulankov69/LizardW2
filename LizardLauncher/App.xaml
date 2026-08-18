@@ -5,7 +5,8 @@
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="Themes/LauncherTheme.xaml" />
+                <ResourceDictionary Source="Themes/LauncherTheme.Palette.xaml" />
+                <ResourceDictionary Source="Themes/LauncherTheme.Styles.xaml" />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Application.Resources>

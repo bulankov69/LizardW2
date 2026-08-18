@@ -18,6 +18,9 @@ public partial class MainWindow : Window, ILauncherShell
     private readonly GameListView _listView;
     private readonly GameDetailView _detailView;
     private bool _suppressLanguageCombo;
+    /// <summary>Footer line after scan (<see cref="SetScanStatusLine"/>) vs payload status.</summary>
+    private bool _statusLineShowsScan;
+    private int _lastScanCount;
 
     public MainWindow()
     {
@@ -99,7 +102,10 @@ public partial class MainWindow : Window, ILauncherShell
         LanguageStorage.Save(lang);
         ApplyChromeStrings();
         NotifyLanguageChanged();
-        RefreshPayloadStatus();
+        if (_statusLineShowsScan)
+            SetScanStatusLine(_lastScanCount);
+        else
+            RefreshPayloadStatus();
     }
 
     private void ApplyChromeStrings()
@@ -147,7 +153,9 @@ public partial class MainWindow : Window, ILauncherShell
 
     public void SetScanStatusLine(int count)
     {
-        PayloadStatusText.Foreground = (System.Windows.Media.Brush)FindResource("Brush.Accent");
+        _statusLineShowsScan = true;
+        _lastScanCount = count;
+        PayloadStatusText.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Accent");
         var tail = _install.Payload.ReleaseRoot != null
             ? Ui.Format("Status.ArtifactsShort", _install.Payload.ReleaseRoot)
             : "";
@@ -156,17 +164,18 @@ public partial class MainWindow : Window, ILauncherShell
 
     private void RefreshPayloadStatus()
     {
+        _statusLineShowsScan = false;
         var p = _install.Payload;
         if (p.ReleaseRoot == null)
         {
             PayloadStatusText.Text = Ui.T("Status.PayloadMissing");
-            PayloadStatusText.Foreground = (System.Windows.Media.Brush)FindResource("Brush.Danger");
+            PayloadStatusText.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Danger");
             return;
         }
 
         var x64 = p.X64Dir != null ? "x64 ✓" : "x64 —";
         var x86 = p.X86Dir != null ? "x86 ✓" : "x86 —";
-        PayloadStatusText.Foreground = (System.Windows.Media.Brush)FindResource("Brush.Accent");
+        PayloadStatusText.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Accent");
         PayloadStatusText.Text = Ui.Format("Status.PayloadOk", p.ReleaseRoot, x64, x86);
     }
 
