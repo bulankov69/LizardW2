@@ -2702,7 +2702,8 @@ inline bool SearchMetadataMethodsForExplorer(
                 );
             }
             if (rva == 0) {
-                // Fallback for titles where methodPointers table auto-detect has no anchors.
+#ifndef LIZARD_METADATA_BRIDGE_BUILD
+                // In-process Il2CPP API (requires GameAssembly loaded in this process). Unsafe for offline tools / launcher bridge.
                 int paramCount = (int)MethodDefParamCount(m, version);
                 rva = ResolveMethodOffsetFromRuntimeApi(
                     GetModuleHandleA("GameAssembly.dll"),
@@ -2711,6 +2712,7 @@ inline bool SearchMetadataMethodsForExplorer(
                     mn,
                     paramCount
                 );
+#endif
             }
         }
 

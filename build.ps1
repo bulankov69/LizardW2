@@ -177,13 +177,25 @@ function Invoke-LizardPlatformArtifacts {
         throw "Lizard build failed ($SolutionPlatform) with exit code $LASTEXITCODE"
     }
 
+    Write-Host "==> Building LizardMetadataBridge (native) [$Configuration|$SolutionPlatform]"
+    & $MsbuildExe $SlPath /t:LizardMetadataBridge /p:Configuration=$Configuration /p:Platform=$SolutionPlatform
+    if ($LASTEXITCODE -ne 0) {
+        throw "LizardMetadataBridge build failed ($SolutionPlatform) with exit code $LASTEXITCODE"
+    }
+
     $nativeDll = Join-Path $Root "$NativeIntermediateFolder\$Configuration\Lizard.dll"
     if (-not (Test-Path $nativeDll)) {
         throw "Native output not found: $nativeDll"
     }
 
+    $bridgeDll = Join-Path $Root "$NativeIntermediateFolder\$Configuration\LizardMetadataBridge.dll"
+    if (-not (Test-Path $bridgeDll)) {
+        throw "LizardMetadataBridge output not found: $bridgeDll"
+    }
+
     New-Item -ItemType Directory -Path $OutReleaseDir -Force | Out-Null
     Copy-Item $nativeDll -Destination (Join-Path $OutReleaseDir "Lizard.dll") -Force
+    Copy-Item $bridgeDll -Destination (Join-Path $OutReleaseDir "LizardMetadataBridge.dll") -Force
     Copy-Item $ManagedDll -Destination (Join-Path $OutReleaseDir "Doorstop.dll") -Force
     Copy-Item $DoorstopCfgTemplate -Destination (Join-Path $OutReleaseDir "doorstop_config.ini") -Force
 

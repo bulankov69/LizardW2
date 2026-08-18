@@ -1,9 +1,12 @@
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Controls;
 using LizardLauncher.Localization;
 using LizardLauncher.Models;
@@ -27,10 +30,15 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
 
     private bool _suppressQuietLaunchPersist;
 
+    private readonly ObservableCollection<ExplorerHitRowViewModel> _explorerHitRows = new();
+    private ObservableCollection<LizardHookConfigEntry>? _hookModelsObserved;
+
     public GameDetailView()
     {
         InitializeComponent();
         CopyHooksCheck.IsChecked = true;
+        ExplorerHitsList.ItemsSource = _explorerHitRows;
+        Resources["ExplorerConfigToggleTip"] = Ui.T("Explorer.ConfigToggleHint");
     }
 
     private static string GameDir(GameCandidate g) =>
@@ -48,6 +56,8 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
     public void Configure(GameCandidate game)
     {
         _game = game;
+        _explorerHitRows.Clear();
+        ExplorerStatusText.Text = "";
         ApplyUiStrings();
         SyncQuietLaunchCheckFromSettings();
         RefreshSummaryFields();
@@ -80,6 +90,7 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         SummaryCompatLabel.Text = Ui.T("Details.Compat");
         InfoTab.Header = Ui.T("Tab.Info");
         ConfigTab.Header = Ui.T("Tab.Config");
+        ExplorerTab.Header = Ui.T("Tab.Explorer");
         LogsTab.Header = Ui.T("Tab.Logs");
         RefreshLogsButton.Content = Ui.T("Btn.RefreshLogs");
         OpenLogFolderButton.Content = Ui.T("Btn.OpenGameFolder");
@@ -97,6 +108,15 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         HookReturnCaptionLabel.Text = Ui.T("Config.Field.ReturnLiteral");
         HookReturnHintText.Text = Ui.T("Config.Field.ReturnHint");
 
+        ExplorerSearchButton.Content = Ui.T("Explorer.Search");
+        ExplorerBridgeMissingText.Text = Ui.T("Explorer.BridgeMissing");
+        ExplorerColReturn.Header = Ui.T("Explorer.Col.Return");
+        ExplorerColMethod.Header = Ui.T("Explorer.Col.Method");
+        ExplorerColParams.Header = Ui.T("Explorer.Col.Params");
+        ExplorerColRva.Header = Ui.T("Explorer.Col.Rva");
+
+        Resources["ExplorerConfigToggleTip"] = Ui.T("Explorer.ConfigToggleHint");
+
         PopulateSignatureComboItems();
 
         if (_game != null)
@@ -108,6 +128,8 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         SyncHeroModButton();
         if (_game != null)
             SyncLaunchCloseButton();
+
+        RefreshExplorerUi();
     }
 
     private void SyncLaunchCloseButton()
@@ -173,6 +195,270 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
             g.IsRunning || (!string.IsNullOrWhiteSpace(g.ExePath) && File.Exists(g.ExePath));
         SyncLaunchCloseButton();
         SyncHeroModButton();
+        RefreshExplorerUi();
+    }
+
+    private void RefreshExplorerUi()
+    {
+        if (_game is not { } g)
+        {
+            ExplorerTab.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        ExplorerTab.Visibility = Visibility.Visible;
+
+        if (g.IsIl2Cpp)
+        {
+            ExplorerHintText.Text = Ui.T("Explorer.Hint");
+            string? payloadDir = Shell?.InstallService.GetNativePayloadFolderForLauncherProcess();
+            string bridgePath = payloadDir != null
+                ? Path.Combine(payloadDir, "LizardMetadataBridge.dll")
+                : "";
+            bool bridgeOk = !string.IsNullOrEmpty(bridgePath) && File.Exists(bridgePath);
+            ExplorerBridgeMissingText.Visibility = bridgeOk ? Visibility.Collapsed : Visibility.Visible;
+            ExplorerBridgeMissingText.Text = Ui.T("Explorer.BridgeMissing");
+            ExplorerSearchButton.IsEnabled = bridgeOk && !string.IsNullOrEmpty(g.MetadataPath);
+            ExplorerQueryBox.IsEnabled = bridgeOk;
+        }
+        else
+        {
+            ExplorerHintText.Text = Ui.T("Explorer.Hint.Mono");
+            ExplorerBridgeMissingText.Visibility = Visibility.Collapsed;
+            bool managedOk = !string.IsNullOrEmpty(g.MonoManagedDirectory) &&
+                               Directory.Exists(g.MonoManagedDirectory);
+            ExplorerSearchButton.IsEnabled = managedOk;
+            ExplorerQueryBox.IsEnabled = managedOk;
+        }
+    }
+
+    private static string GameAssemblyPath(GameCandidate g) =>
+        Path.Combine(g.GameRoot, "GameAssembly.dll");
+
+    private void AssignHookModels(ObservableCollection<LizardHookConfigEntry>? next)
+    {
+        if (ReferenceEquals(_hookModelsObserved, next))
+            return;
+
+        if (_hookModelsObserved != null)
+            _hookModelsObserved.CollectionChanged -= HookModels_CollectionChanged;
+
+        _hookModelsObserved = next;
+        _hookModels = next;
+
+        if (next != null)
+            next.CollectionChanged += HookModels_CollectionChanged;
+    }
+
+    private void HookModels_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e) =>
+        RefreshExplorerHitRowsConfig();
+
+    private void RefreshExplorerHitRowsConfig()
+    {
+        foreach (var row in _explorerHitRows)
+            row.RefreshConfigBindings();
+    }
+
+    private bool IsExplorerHookFullNameInConfig(string fullName)
+    {
+        if (string.IsNullOrEmpty(fullName) || _hookModels == null)
+            return false;
+        return _hookModels.Any(h => string.Equals(h.FullName, fullName, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private bool EnsureVisualHooksForExplorerToggle(out string? errorMessage)
+    {
+        errorMessage = null;
+        if (ConfigRawModeCheck.IsChecked == true)
+        {
+            errorMessage = Ui.T("Explorer.ConfigNeedVisualMode");
+            return false;
+        }
+
+        if (_hookModels == null)
+        {
+            AssignHookModels(new ObservableCollection<LizardHookConfigEntry>());
+            HooksListBox.ItemsSource = _hookModels;
+            SetRawModeCheckOnly(false);
+            ReflectHookEditorLayoutFromCheck();
+            _hookBeingEdited = null;
+            HookEditorPresence();
+        }
+
+        return true;
+    }
+
+    private void ToggleExplorerHitInConfig(ExplorerHitRowViewModel row)
+    {
+        if (!EnsureVisualHooksForExplorerToggle(out var err))
+        {
+            System.Windows.MessageBox.Show(Window.GetWindow(this), err, Ui.T("Msg.Error"), MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            return;
+        }
+
+        var fn = row.HookFullName;
+        if (string.IsNullOrEmpty(fn))
+            return;
+
+        var existing = _hookModels!.FirstOrDefault(h =>
+            string.Equals(h.FullName, fn, StringComparison.OrdinalIgnoreCase));
+
+        if (existing != null)
+        {
+            if (_hookBeingEdited == existing)
+            {
+                _hookBeingEdited = null;
+                HookEditorPresence();
+            }
+
+            _hookModels!.Remove(existing);
+            RefreshExplorerHitRowsConfig();
+            return;
+        }
+
+        var entry = ExplorerHookPreset.EntryFromExplorerHit(row.Hit);
+        _hookModels!.Add(entry);
+        HooksListBox.SelectedItem = entry;
+        HookEditorPresence();
+        RefreshExplorerHitRowsConfig();
+    }
+
+    private void ExplorerConfigToggleButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.Button { DataContext: ExplorerHitRowViewModel row })
+        {
+            ToggleExplorerHitInConfig(row);
+            e.Handled = true;
+        }
+    }
+
+    private void ExplorerHit_ContextMenu_Opened(object sender, RoutedEventArgs e)
+    {
+        if (sender is not ContextMenu cm)
+            return;
+        var row = (cm.PlacementTarget as FrameworkElement)?.DataContext as ExplorerHitRowViewModel;
+        foreach (var o in cm.Items)
+        {
+            if (o is not System.Windows.Controls.MenuItem mi)
+                continue;
+            mi.Tag = row;
+            if (row != null)
+            {
+                mi.Header = row.IsInConfig ? Ui.T("Explorer.Ctx.RemoveFromConfig") : Ui.T("Explorer.Ctx.AddToConfig");
+                mi.IsEnabled = true;
+            }
+            else
+            {
+                mi.Header = Ui.T("Explorer.Ctx.AddToConfig");
+                mi.IsEnabled = false;
+            }
+        }
+    }
+
+    private void ExplorerHit_ContextMenuToggle_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.MenuItem { Tag: ExplorerHitRowViewModel row })
+            ToggleExplorerHitInConfig(row);
+    }
+
+    private void DetailTabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (DetailTabs.SelectedItem == ExplorerTab)
+            RefreshExplorerHitRowsConfig();
+    }
+
+    private async void ExplorerSearch_Click(object sender, RoutedEventArgs e)
+    {
+        if (_game is not { } g)
+            return;
+
+        var query = ExplorerQueryBox.Text?.Trim() ?? "";
+        if (string.IsNullOrEmpty(query))
+        {
+            ExplorerStatusText.Text = Ui.T("Explorer.QueryEmpty");
+            return;
+        }
+
+        ExplorerSearchButton.IsEnabled = false;
+        ExplorerStatusText.Text = Ui.T("Explorer.Status.Working");
+        try
+        {
+            (bool Ok, List<MetadataExplorerHitDto>? Hits, string? Error) result;
+
+            if (g.IsIl2Cpp)
+            {
+                var payloadDir = Shell?.InstallService.GetNativePayloadFolderForLauncherProcess();
+                if (payloadDir == null)
+                    return;
+
+                var bridgePath = Path.Combine(payloadDir, "LizardMetadataBridge.dll");
+                if (!File.Exists(bridgePath))
+                    return;
+
+                var metaPath = g.MetadataPath;
+                if (string.IsNullOrEmpty(metaPath))
+                    return;
+
+                var gaFull = GameAssemblyPath(g);
+                var gaArg = File.Exists(gaFull) ? gaFull : "";
+                try
+                {
+                    result = await System.Threading.Tasks.Task.Run(() =>
+                        MetadataExplorerBridge.Search(bridgePath, metaPath, gaArg, query)).ConfigureAwait(true);
+                }
+                catch (Exception ex)
+                {
+                    ExplorerStatusText.Text = Ui.Format("Explorer.Status.Error", ex.Message);
+                    return;
+                }
+            }
+            else
+            {
+                try
+                {
+                    result = await System.Threading.Tasks.Task.Run(() =>
+                        MonoManagedExplorerSearch.Search(g.MonoManagedDirectory, query)).ConfigureAwait(true);
+                }
+                catch (Exception ex)
+                {
+                    ExplorerStatusText.Text = Ui.Format("Explorer.Status.Error", ex.Message);
+                    return;
+                }
+            }
+
+            _explorerHitRows.Clear();
+            if (!result.Ok)
+            {
+                ExplorerStatusText.Text = result.Error ?? Ui.T("Explorer.Status.None");
+                return;
+            }
+
+            var list = result.Hits;
+            if (list == null || list.Count == 0)
+            {
+                ExplorerStatusText.Text = Ui.T("Explorer.Status.None");
+                return;
+            }
+
+            foreach (var h in list)
+                _explorerHitRows.Add(new ExplorerHitRowViewModel(h, IsExplorerHookFullNameInConfig));
+
+            ExplorerStatusText.Text = Ui.Format("Explorer.Status.Hits", list.Count);
+        }
+        finally
+        {
+            RefreshExplorerUi();
+        }
+    }
+
+    private void ExplorerQueryBox_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            e.Handled = true;
+            ExplorerSearch_Click(ExplorerSearchButton, new RoutedEventArgs());
+        }
     }
 
     private void SyncHeroModButton()
@@ -405,13 +691,14 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         {
             if (!File.Exists(HooksPath))
             {
-                _hookModels = null;
+                AssignHookModels(null);
                 HooksListBox.ItemsSource = null;
                 _hookBeingEdited = null;
                 ConfigEditorBox.Text = "";
                 SetRawModeCheckOnly(true);
                 ReflectHookEditorLayoutFromCheck();
                 HookEditorPresence();
+                RefreshExplorerHitRowsConfig();
 
                 if (!silent)
                     System.Windows.MessageBox.Show(Window.GetWindow(this), Ui.T("Config.MissingFile"), Ui.T("Msg.Error"), MessageBoxButton.OK,
@@ -435,21 +722,23 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
         var hooks = LizardHooksConfigParser.Parse(stripped);
         if (hooks.Count > 0)
         {
-            _hookModels = new ObservableCollection<LizardHookConfigEntry>(hooks);
+            AssignHookModels(new ObservableCollection<LizardHookConfigEntry>(hooks));
             HooksListBox.ItemsSource = _hookModels;
             SetRawModeCheckOnly(false);
             ReflectHookEditorLayoutFromCheck();
             HooksListBox.SelectedIndex = 0;
+            RefreshExplorerHitRowsConfig();
             return;
         }
 
-        _hookModels = null;
+        AssignHookModels(null);
         HooksListBox.ItemsSource = null;
         ConfigEditorBox.Text = stripped;
         SetRawModeCheckOnly(true);
         ReflectHookEditorLayoutFromCheck();
         _hookBeingEdited = null;
         HookEditorPresence();
+        RefreshExplorerHitRowsConfig();
     }
 
     private void SetRawModeCheckOnly(bool plainTextEditing)
@@ -566,12 +855,13 @@ public partial class GameDetailView : System.Windows.Controls.UserControl
             return;
         }
 
-        _hookModels = new ObservableCollection<LizardHookConfigEntry>(hooks);
+        AssignHookModels(new ObservableCollection<LizardHookConfigEntry>(hooks));
         HooksListBox.ItemsSource = _hookModels;
         _hookBeingEdited = null;
         ReflectHookEditorLayoutFromCheck();
         HooksListBox.SelectedIndex = 0;
         HookEditorPresence();
+        RefreshExplorerHitRowsConfig();
     }
 
     private void FillExample_Click(object sender, RoutedEventArgs e)

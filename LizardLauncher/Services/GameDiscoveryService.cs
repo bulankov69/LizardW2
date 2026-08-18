@@ -258,6 +258,7 @@ public sealed class GameDiscoveryService
         var title = Path.GetFileNameWithoutExtension(exePath);
         var lizardDll = Path.Combine(gameRoot, "Lizard.dll");
         var lizardPresent = File.Exists(lizardDll);
+        var managedDir = PickMonoManagedDirectory(gameRoot);
 
         return new GameCandidate
         {
@@ -271,8 +272,33 @@ public sealed class GameDiscoveryService
             CompatibilitySummary = Ui.T("Meta.MonoScripting"),
             ScriptingKind = GameScriptingKind.Mono,
             MetadataPath = null,
+            MonoManagedDirectory = managedDir,
             LizardFilesPresent = lizardPresent,
         };
+    }
+
+    /// <summary>Preferred Managed folder: contains Assembly-CSharp.dll; otherwise first *_Data/Managed.</summary>
+    private static string? PickMonoManagedDirectory(string gameRoot)
+    {
+        try
+        {
+            string? fallback = null;
+            foreach (var dataDir in Directory.EnumerateDirectories(gameRoot, "*_Data"))
+            {
+                var managed = Path.Combine(dataDir, "Managed");
+                if (!Directory.Exists(managed))
+                    continue;
+                if (File.Exists(Path.Combine(managed, "Assembly-CSharp.dll")))
+                    return managed;
+                fallback ??= managed;
+            }
+
+            return fallback;
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private static string? FindGlobalMetadata(string gameRoot)

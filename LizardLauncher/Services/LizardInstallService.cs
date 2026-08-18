@@ -28,6 +28,13 @@ public sealed class LizardInstallService
         return Payload.X86Dir;
     }
 
+    /// <summary>
+    /// Folder under the release root that matches <b>this</b> process bitness (x64 vs Win32 payload).
+    /// NativeLibrary / P/Invoke requires this — not the game's architecture.
+    /// </summary>
+    public string? GetNativePayloadFolderForLauncherProcess() =>
+        Environment.Is64BitProcess ? Payload.X64Dir : Payload.X86Dir;
+
     public bool CanInstall(GameCandidate game, out string? error)
     {
         error = null;

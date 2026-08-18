@@ -110,6 +110,78 @@ public static class Ui
             "Configuration",
             "Конфигурация"),
 
+        ["Tab.Explorer"] = (
+            "Explorer",
+            "Проводник"),
+
+        ["Explorer.Hint"] = (
+            "Offline search in global-metadata.dat (Il2CPP — same idea as the in-game Explorer).",
+            "Оффлайн-поиск по global-metadata.dat (Il2CPP — как игровой проводник)."),
+
+        ["Explorer.Hint.Mono"] = (
+            "Offline search across Managed/*.dll (Unity Mono). Hook names use Type$$Method like Il2CPP after adding from Explorer.",
+            "Оффлайн-поиск по сборкам в Managed (*.dll, Unity Mono). Имена хуков — Type$$Method, как у Il2CPP, после добавления из проводника."),
+
+        ["Explorer.Search"] = (
+            "Search",
+            "Найти"),
+
+        ["Explorer.BridgeMissing"] = (
+            "LizardMetadataBridge.dll was not found next to Lizard.dll in the launcher payload folder that matches this app (x64 or x86 — same bitness as the launcher process, not the game). Rebuild with build.ps1 or copy the DLL.",
+            "Не найден LizardMetadataBridge.dll рядом с Lizard.dll в папке комплекта той же разрядности, что и лаунчер (x64 или x86 — как у процесса приложения, не как у игры). Пересоберите через build.ps1 или скопируйте DLL."),
+
+        ["Explorer.QueryEmpty"] = (
+            "Enter a method name fragment or namespace.",
+            "Введите фрагмент имени метода или пространства имён."),
+
+        ["Explorer.Status.Working"] = (
+            "Searching…",
+            "Поиск…"),
+
+        ["Explorer.Status.Hits"] = (
+            "{0} hit(s).",
+            "Найдено совпадений: {0}."),
+
+        ["Explorer.Status.None"] = (
+            "No matches.",
+            "Совпадений нет."),
+
+        ["Explorer.Status.Error"] = (
+            "Search failed: {0}",
+            "Ошибка поиска: {0}"),
+
+        ["Explorer.Ctx.AddToConfig"] = (
+            "Add to hooks config",
+            "Добавить в конфиг хуков"),
+
+        ["Explorer.Ctx.RemoveFromConfig"] = (
+            "Remove from hooks config",
+            "Убрать из конфига хуков"),
+
+        ["Explorer.ConfigNeedVisualMode"] = (
+            "Switch off “Edit as plain text” on the Configuration tab to add hooks from Explorer, or paste the symbol manually.",
+            "Отключите «Редактировать как текст» на вкладке конфигурации, чтобы добавлять хуки из проводника, либо вставьте символ вручную."),
+
+        ["Explorer.ConfigToggleHint"] = (
+            "Add or remove this method in the hook list (press Save on Configuration to write LizardHooks.txt).",
+            "Добавить или убрать метод в списке хуков (на вкладке конфигурации нажмите «Сохранить», чтобы записать LizardHooks.txt)."),
+
+        ["Explorer.Col.Return"] = (
+            "Return",
+            "Тип"),
+
+        ["Explorer.Col.Method"] = (
+            "Method",
+            "Метод"),
+
+        ["Explorer.Col.Params"] = (
+            "Params",
+            "Параметры"),
+
+        ["Explorer.Col.Rva"] = (
+            "RVA",
+            "RVA"),
+
         ["Btn.RefreshLogs"] = (
             "Refresh log",
             "Обновить лог"),

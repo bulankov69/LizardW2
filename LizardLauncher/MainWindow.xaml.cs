@@ -237,6 +237,7 @@ public partial class MainWindow : Window, ILauncherShell
                 : Il2CppMetadataReader.SummarizeCompatibility(g.MetadataVersion),
             ScriptingKind = g.ScriptingKind,
             MetadataPath = g.MetadataPath,
+            MonoManagedDirectory = g.MonoManagedDirectory,
             LizardFilesPresent = g.LizardFilesPresent,
             IsFavorite = g.IsFavorite,
             IsRunning = g.IsRunning,

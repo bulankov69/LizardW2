@@ -23,6 +23,10 @@ public sealed class GameCandidate : INotifyPropertyChanged
     public bool IsIl2Cpp => ScriptingKind == GameScriptingKind.Il2Cpp;
 
     public string? MetadataPath { get; init; }
+
+    /// <summary>Unity Mono: first *_Data/Managed folder for this game (Assembly-CSharp etc.).</summary>
+    public string? MonoManagedDirectory { get; init; }
+
     public bool LizardFilesPresent { get; init; }
 
     /// <summary>Favorites are sorted first in the main list (persisted under LocalAppData).</summary>
@@ -85,6 +89,7 @@ public sealed class GameCandidate : INotifyPropertyChanged
             CompatibilitySummary = CompatibilitySummary,
             ScriptingKind = ScriptingKind,
             MetadataPath = MetadataPath,
+            MonoManagedDirectory = MonoManagedDirectory,
             LizardFilesPresent = lizardInstalled ?? LizardFilesPresent,
             IsFavorite = isFavorite ?? IsFavorite,
         };
